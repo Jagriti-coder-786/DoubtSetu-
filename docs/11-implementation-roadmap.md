@@ -58,10 +58,11 @@ Milestone 5: Billing, Admin Operations & Launch Gate (Sprint 9-10)
 | **SuperMemo SM-2 Spaced Repetition** | **P0** | Phase 5 | Mastery Engine | 6-tier recall quality $q \in [0, 5]$, interval expansion, EF $\ge 1.3$. | **COMPLETED** |
 | **Interactive Memory Heatmap & Queue** | **P0** | Phase 5 | Mastery Engine | 5-tier colored matrix, SM-2 due queue, 14-day retention forecast. | **COMPLETED** |
 | **Phase 5 Automated Test Suite** | **P0** | Phase 5 | Vitest + Supertest | 19/19 test scenarios passing (64/64 suite total). | **COMPLETED** |
-| **Adaptive Daily Study Planner** | **P1** | Phase 6 | Mastery Heatmap | Prioritizes Critical topics + target exam countdown. | PLANNED |
-| **Razorpay Prepaid Pass Billing** | **P0** | Phase 6 | Auth & Users | Order creation, HMAC verification, webhook idempotency. | PLANNED |
-| **Admin Control Center** | **P1** | Phase 6 | Admin APIs | Queue health, token spend telemetry, user management. | PLANNED |
-| **Vitest & Supertest Test Suites** | **P0** | Phase 6 | All Services | Full platform E2E regression and launch readiness. | PLANNED |
+| **Razorpay Prepaid Pass Billing** | **P0** | Phase 6 | Auth & Users | Order creation, HMAC verification, webhook idempotency. | **COMPLETED** |
+| **Centralized Entitlement & Quotas**| **P0** | Phase 6 | Subscriptions | Backend plan gates, non-destructive expiry, live usage tracking. | **COMPLETED** |
+| **Admin Control Center & Telemetry**| **P0** | Phase 6 | Admin APIs | User suspension, role management, MRR & platform telemetry. | **COMPLETED** |
+| **Customer Billing Dashboard UI** | **P0** | Phase 6 | React + Tailwind | Plan comparison, Razorpay checkout, live quotas, invoice ledger. | **COMPLETED** |
+| **Phase 6 Automated Test Suite** | **P0** | Phase 6 | Vitest + Supertest | 15/15 test scenarios passing (79/79 suite total). | **COMPLETED** |
 
 ---
 

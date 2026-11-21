@@ -24,6 +24,7 @@
     "morgan": "^1.10.0",
     "multer": "^2.5.0",
     "pdf-parse": "^2.4.5",
+    "razorpay": "^2.9.8",
     "tesseract.js": "^7.0.0"
   },
   "devDependencies": {

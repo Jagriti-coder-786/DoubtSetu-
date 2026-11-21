@@ -16,7 +16,7 @@ const subscriptionSchema = new mongoose.Schema(
     },
     status: {
       type: String,
-      enum: ["ACTIVE", "EXPIRED", "CANCELLED", "PAST_DUE"],
+      enum: ["ACTIVE", "PENDING_PAYMENT", "EXPIRED", "CANCELLED", "PAST_DUE"],
       default: "ACTIVE",
       index: true
     },
@@ -29,10 +29,17 @@ const subscriptionSchema = new mongoose.Schema(
       required: true,
       index: true
     },
+    gracePeriodUntil: Date,
+    billingCycle: {
+      type: String,
+      enum: ["LIFETIME", "MONTHLY", "ANNUAL"],
+      default: "MONTHLY"
+    },
     autoRenew: {
       type: Boolean,
       default: false
     },
+    cancelReason: String,
     paymentProvider: {
       type: String,
       default: "RAZORPAY"

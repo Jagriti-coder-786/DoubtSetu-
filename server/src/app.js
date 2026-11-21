@@ -32,8 +32,15 @@ if (!env.isTest) {
   app.use(morgan(env.isProduction ? "combined" : "dev"));
 }
 
-// Body Parsing
-app.use(express.json({ limit: "1mb" }));
+// Body Parsing with raw buffer capture for HMAC webhook verification
+app.use(
+  express.json({
+    limit: "1mb",
+    verify: (req, res, buf) => {
+      req.rawBody = buf;
+    }
+  })
+);
 app.use(express.urlencoded({ extended: true, limit: "1mb" }));
 
 // Cookie Parsing with signed secret

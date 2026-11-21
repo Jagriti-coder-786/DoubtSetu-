@@ -17,3 +17,5 @@ export { Payment } from "./Payment.js";
 export { UsageLog } from "./UsageLog.js";
 export { Notification } from "./Notification.js";
 export { AuditLog } from "./AuditLog.js";
+export { WebhookEvent } from "./WebhookEvent.js";
+export { Invoice } from "./Invoice.js";

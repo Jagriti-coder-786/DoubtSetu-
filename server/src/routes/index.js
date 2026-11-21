@@ -7,6 +7,9 @@ import aiRoutes from "./aiRoutes.js";
 import conversationRoutes from "./conversationRoutes.js";
 import quizRoutes from "./quizRoutes.js";
 import analyticsRoutes from "./analyticsRoutes.js";
+import subscriptionRoutes from "./subscriptionRoutes.js";
+import paymentRoutes from "./paymentRoutes.js";
+import adminRoutes from "./adminRoutes.js";
 
 const apiRouter = Router();
 
@@ -18,5 +21,8 @@ apiRouter.use("/ai", aiRoutes);
 apiRouter.use("/conversations", conversationRoutes);
 apiRouter.use("/quizzes", quizRoutes);
 apiRouter.use("/analytics", analyticsRoutes);
+apiRouter.use("/subscriptions", subscriptionRoutes);
+apiRouter.use("/payments", paymentRoutes);
+apiRouter.use("/admin", adminRoutes);
 
 export default apiRouter;

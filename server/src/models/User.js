@@ -52,6 +52,13 @@ const userSchema = new mongoose.Schema(
       type: Boolean,
       default: false
     },
+    isSuspended: {
+      type: Boolean,
+      default: false,
+      index: true
+    },
+    suspendedReason: String,
+    suspendedAt: Date,
     verificationTokenHash: String,
     passwordResetTokenHash: String,
     passwordResetExpires: Date
