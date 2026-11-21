@@ -41,6 +41,22 @@ const topicMasterySchema = new mongoose.Schema(
       type: Number,
       default: 0
     },
+    incorrectAttempts: {
+      type: Number,
+      default: 0
+    },
+    bayesianProbability: {
+      type: Number,
+      default: 0.5
+    },
+    alpha: {
+      type: Number,
+      default: 1
+    },
+    beta: {
+      type: Number,
+      default: 1
+    },
     easinessFactor: {
       type: Number,
       default: 2.5,
@@ -50,12 +66,33 @@ const topicMasterySchema = new mongoose.Schema(
       type: Number,
       default: 1
     },
+    repetitionCount: {
+      type: Number,
+      default: 0
+    },
+    lastRecallQuality: {
+      type: Number,
+      min: 0,
+      max: 5
+    },
     lastRevisedAt: Date,
     nextRevisionDate: {
       type: Date,
       default: Date.now,
       index: true
-    }
+    },
+    reviewHistory: [
+      {
+        reviewedAt: {
+          type: Date,
+          default: Date.now
+        },
+        quality: Number,
+        easinessFactor: Number,
+        intervalDays: Number,
+        repetitionCount: Number
+      }
+    ]
   },
   {
     timestamps: true

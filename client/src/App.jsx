@@ -17,6 +17,8 @@ import { DocumentsPage } from "./pages/student/DocumentsPage.jsx";
 import { SyllabusPage } from "./pages/student/SyllabusPage.jsx";
 import { AITutorPage } from "./pages/student/AITutorPage.jsx";
 import { QuizCenterPage } from "./pages/student/QuizCenterPage.jsx";
+import { ActiveQuizPage } from "./pages/student/ActiveQuizPage.jsx";
+import { QuizResultPage } from "./pages/student/QuizResultPage.jsx";
 import { HeatmapPage } from "./pages/student/HeatmapPage.jsx";
 import { StudyPlannerPage } from "./pages/student/StudyPlannerPage.jsx";
 import { BillingPage } from "./pages/student/BillingPage.jsx";
@@ -55,6 +57,8 @@ export function App() {
           <Route path="/syllabus" element={<SyllabusPage />} />
           <Route path="/ai-tutor" element={<AITutorPage />} />
           <Route path="/quizzes" element={<QuizCenterPage />} />
+          <Route path="/quizzes/:id" element={<ActiveQuizPage />} />
+          <Route path="/quizzes/:id/result" element={<QuizResultPage />} />
           <Route path="/heatmap" element={<HeatmapPage />} />
           <Route path="/planner" element={<StudyPlannerPage />} />
           <Route path="/billing" element={<BillingPage />} />

@@ -11,11 +11,31 @@ const questionSchema = new mongoose.Schema(
       type: String,
       required: true
     },
+    question: {
+      type: String
+    },
     options: [String],
     correctIndex: Number,
     correctText: String,
+    correctAnswer: String,
     explanation: String,
-    sourcePage: Number
+    sourcePage: Number,
+    difficulty: {
+      type: String,
+      enum: ["EASY", "MEDIUM", "HARD"],
+      default: "MEDIUM"
+    },
+    sourceDocumentId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "Document"
+    },
+    sourcePageNumbers: [Number],
+    sourceChunkIds: [
+      {
+        type: mongoose.Schema.Types.ObjectId,
+        ref: "DocumentChunk"
+      }
+    ]
   },
   { _id: false }
 );
@@ -53,6 +73,19 @@ const quizSetSchema = new mongoose.Schema(
       type: String,
       enum: ["EASY", "MEDIUM", "HARD"],
       default: "MEDIUM"
+    },
+    mode: {
+      type: String,
+      enum: ["PRACTICE", "EXAM", "REVISION", "ADAPTIVE"],
+      default: "PRACTICE"
+    },
+    timeLimitMinutes: {
+      type: Number,
+      default: 15
+    },
+    totalQuestions: {
+      type: Number,
+      default: 5
     },
     questions: {
       type: [questionSchema],

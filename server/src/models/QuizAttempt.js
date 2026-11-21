@@ -16,6 +16,10 @@ const responseSchema = new mongoose.Schema(
     timeSpentSeconds: {
       type: Number,
       default: 0
+    },
+    flaggedForReview: {
+      type: Boolean,
+      default: false
     }
   },
   { _id: false }
@@ -35,11 +39,21 @@ const quizAttemptSchema = new mongoose.Schema(
       required: true,
       index: true
     },
+    subjectId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "Subject",
+      index: true
+    },
     topicId: {
       type: mongoose.Schema.Types.ObjectId,
       ref: "Topic",
       required: true,
       index: true
+    },
+    mode: {
+      type: String,
+      enum: ["PRACTICE", "EXAM", "REVISION", "ADAPTIVE"],
+      default: "PRACTICE"
     },
     responses: {
       type: [responseSchema],
@@ -62,6 +76,12 @@ const quizAttemptSchema = new mongoose.Schema(
     durationSeconds: {
       type: Number,
       required: true
+    },
+    quality: {
+      type: Number,
+      min: 0,
+      max: 5,
+      default: 3
     },
     scoreDelta: {
       type: Number,
