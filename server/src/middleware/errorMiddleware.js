@@ -23,6 +23,11 @@ export function errorHandler(err, req, res, next) {
     error = ApiError.conflict(`An entity with that ${field} already exists.`, "DUPLICATE_ENTITY");
   }
 
+  // Handle Multer and File Upload Errors
+  if (err.name === "MulterError" || (err.message && err.message.includes("Only PDF documents are allowed"))) {
+    error = ApiError.badRequest(err.message, "INVALID_FILE_UPLOAD");
+  }
+
   // Handle JWT Errors
   if (err.name === "JsonWebTokenError") {
     error = ApiError.unauthorized("Invalid access token signature.", "INVALID_TOKEN");

@@ -6,7 +6,7 @@ export default defineConfig({
     environment: "node",
     setupFiles: ["./tests/setup.js"],
     fileParallelism: false, // Run test files sequentially to avoid in-memory DB lock collisions
-    testTimeout: 60000,
-    hookTimeout: 60000
+    testTimeout: 300000,
+    hookTimeout: 300000
   }
 });

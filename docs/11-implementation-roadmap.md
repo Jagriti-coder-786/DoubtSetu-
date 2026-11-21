@@ -38,11 +38,15 @@ Milestone 5: Billing, Admin Operations & Launch Gate (Sprint 9-10)
 | **Security & Rate Limiting** | **P0** | Phase 2 | Express Server | Helmet, CORS whitelist, sliding-window rate limiters. | **COMPLETED** |
 | **Vitest Backend Test Suites** | **P0** | Phase 2 | Express & Mongoose | 14/14 automated tests passing (Auth, RBAC, Tenant). | **COMPLETED** |
 | **React + Vite Frontend Foundation** | **P0** | Phase 2 | React + Tailwind | Deep navy & violet design system, responsive layouts. | **COMPLETED** |
-| **Pre-signed S3/R2 Upload Intent** | **P0** | Phase 2 | Auth Gateway | Client direct PUT, SHA-256 duplicate validation. | PLANNED |
-| **BullMQ Document Worker** | **P0** | Phase 2 | Redis Instance | Background PDF extraction, OCR fallback, retries. | PLANNED |
-| **Syllabus Hierarchy Extractor** | **P0** | Phase 2 | Gemini 2.5 Pro / Flash | Structured JSON output (`Subject` → `Unit` → `Topic`). | PLANNED |
-| **Atlas Vector Search Indexing** | **P0** | Phase 2 | `gemini-embedding-001` | 768d vectors indexed with compound metadata filters. | PLANNED |
-| **Socratic AI Streaming Engine** | **P0** | Phase 3 | Atlas Vector Search | SSE streaming, Hint/Explain/Answer FSM, sub-1s TTFT. | PLANNED |
+| **PDF Upload & Signature Validation** | **P0** | Phase 3 | Express & Multer | Magic-byte verification (`%PDF-`), SHA-256 duplicate rejection. | **COMPLETED** |
+| **PDF Extraction & OCR Fallback** | **P0** | Phase 3 | `pdf-parse` + Tesseract | Page-by-page text parsing, text density detection, OCR fallback. | **COMPLETED** |
+| **Semantic & Hierarchy Chunking** | **P0** | Phase 3 | Chunking Service | 600-token target, 100-token overlap, pageStart/End preservation. | **COMPLETED** |
+| **Gemini 768d Vector Embeddings** | **P0** | Phase 3 | `gemini-embedding-001` | Normalized 768d MRL embeddings, batch generation. | **COMPLETED** |
+| **Syllabus Hierarchy Extractor** | **P0** | Phase 3 | Gemini 2.5 Pro / Flash | Structured JSON output (`Subject` → `Unit` → `Topic`). | **COMPLETED** |
+| **Atlas Vector Search & Tenant Isolation** | **P0** | Phase 3 | MongoDB Atlas Search | Compound filter on `userId`, in-memory cosine fallback. | **COMPLETED** |
+| **Interactive Documents & Syllabus UI** | **P0** | Phase 3 | React + Tailwind | Real upload dropzone, status polling, syllabus hierarchy tree. | **COMPLETED** |
+| **Phase 3 Automated Test Suite** | **P0** | Phase 3 | Vitest + Supertest | 16/16 test scenarios passing (30/30 suite total). | **COMPLETED** |
+| **Socratic AI Streaming Engine** | **P0** | Phase 4 | Atlas Vector Search | SSE streaming, Hint/Explain/Answer FSM, sub-1s TTFT. | PLANNED |
 | **Citation & Grounding Guardrail** | **P0** | Phase 3 | Socratic Engine | $100\%$ valid `[Page X]` citations, abstention on low score. | PLANNED |
 | **Interactive Syllabus Explorer** | **P1** | Phase 3 | Syllabus Extractor | React tree editor, reorder, merge, manual topic add. | PLANNED |
 | **Quiz Generator & Evaluator** | **P0** | Phase 4 | Document Chunks | MCQs with distractors, answers withheld until submission. | PLANNED |

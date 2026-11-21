@@ -30,6 +30,26 @@ const documentChunkSchema = new mongoose.Schema(
       required: true,
       min: 1
     },
+    pageStart: {
+      type: Number,
+      required: true,
+      min: 1
+    },
+    pageEnd: {
+      type: Number,
+      required: true,
+      min: 1
+    },
+    heading: {
+      type: String,
+      default: "",
+      trim: true
+    },
+    metadata: {
+      type: Map,
+      of: String,
+      default: () => new Map()
+    },
     chunkIndex: {
       type: Number,
       required: true,

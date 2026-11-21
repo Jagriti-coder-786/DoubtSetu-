@@ -52,9 +52,65 @@ const documentSchema = new mongoose.Schema(
     },
     processingStatus: {
       type: String,
-      enum: ["PENDING_UPLOAD", "UPLOADED", "PROCESSING", "COMPLETED", "FAILED"],
+      enum: [
+        "PENDING_UPLOAD",
+        "UPLOADED",
+        "VALIDATING",
+        "EXTRACTING",
+        "OCR_REQUIRED",
+        "SYLLABUS_ANALYSIS",
+        "CHUNKING",
+        "EMBEDDING",
+        "INDEXING",
+        "COMPLETED",
+        "FAILED"
+      ],
       default: "PENDING_UPLOAD",
       index: true
+    },
+    processingProgress: {
+      type: Number,
+      default: 0,
+      min: 0,
+      max: 100
+    },
+    processingLogs: [
+      {
+        stage: { type: String, required: true },
+        message: { type: String, required: true },
+        timestamp: { type: Date, default: Date.now }
+      }
+    ],
+    retryCount: {
+      type: Number,
+      default: 0,
+      min: 0
+    },
+    textDensity: {
+      type: Number,
+      default: 0
+    },
+    totalChunks: {
+      type: Number,
+      default: 0
+    },
+    extractedSyllabus: {
+      documentTitle: { type: String },
+      subject: { type: String },
+      confidenceScore: { type: Number, default: 0 },
+      units: [
+        {
+          unitNumber: { type: Number },
+          unitTitle: { type: String },
+          chapters: [
+            {
+              chapterTitle: { type: String },
+              topics: [{ type: String }],
+              subtopics: [{ type: String }]
+            }
+          ]
+        }
+      ]
     },
     processingError: String,
     isScanned: {
