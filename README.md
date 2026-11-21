@@ -148,9 +148,13 @@ The complete Phase 1 specification consists of 12 detailed technical documents i
 | **Atlas Vector Search & Tenant Isolation** | **P0** | Phase 3 | MongoDB Atlas Search | Compound filter on `userId`, in-memory cosine fallback. | **COMPLETED** |
 | **Interactive Documents & Syllabus UI** | **P0** | Phase 3 | React + Tailwind | Real upload dropzone, status polling, syllabus hierarchy tree. | **COMPLETED** |
 | **Phase 3 Automated Test Suite** | **P0** | Phase 3 | Vitest + Supertest | 16/16 test scenarios passing (30/30 suite total). | **COMPLETED** |
-| **Socratic AI Streaming Engine** | **P0** | Phase 4 | Atlas Vector Search | SSE streaming, Hint/Explain/Answer FSM, sub-1s TTFT. | PLANNED |
-| **Citation & Grounding Guardrail** | **P0** | Phase 3 | Socratic Engine | $100\%$ valid `[Page X]` citations, abstention on low score. | PLANNED |
-| **Quiz Generator & Evaluator** | **P0** | Phase 4 | Document Chunks | MCQs with distractors, answers withheld until submission. | PLANNED |
+| **Socratic AI Engine & State Machine** | **P0** | Phase 4 | Atlas Vector Search | Hint/Explain/Answer stages, direct exam answer override. | **COMPLETED** |
+| **Citation & Grounding Guardrail** | **P0** | Phase 4 | Socratic Engine | Zero-trust DB matching, strips hallucinations, abstention. | **COMPLETED** |
+| **Conversation Persistence & Context** | **P0** | Phase 4 | Mongoose Schemas | Multi-turn CRUD, rolling context window, user isolation. | **COMPLETED** |
+| **AI Usage Telemetry & Quota Guard** | **P0** | Phase 4 | UsageLog Collection | Token tracking, latency, Free (20) & Pro (500) quota checks. | **COMPLETED** |
+| **Interactive Socratic AI Tutor UI** | **P0** | Phase 4 | React + Tailwind | Responsive chat viewport, stage stepper, source citation modal. | **COMPLETED** |
+| **Phase 4 Automated Test Suite** | **P0** | Phase 4 | Vitest + Supertest | 15/15 test scenarios passing (45/45 suite total). | **COMPLETED** |
+| **Quiz Generator & Evaluator** | **P0** | Phase 5 | Document Chunks | MCQs with distractors, answers withheld until submission. | PLANNED |
 | **Bayesian Mastery Score Engine** | **P0** | Phase 4 | Quiz Attempts | Accuracy, latency, difficulty, and cold-start damping. | PLANNED |
 | **Spaced Repetition Decay Cron** | **P0** | Phase 4 | Mastery Engine | Midnight BullMQ cron applying SM-2 decay curve. | PLANNED |
 | **Interactive Memory Heatmap UI** | **P0** | Phase 4 | Mastery Engine | 5-tier colored matrix with hover tooltips and drilldown. | PLANNED |

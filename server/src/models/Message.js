@@ -7,8 +7,14 @@ const citationSchema = new mongoose.Schema(
       type: mongoose.Schema.Types.ObjectId,
       ref: "Document"
     },
+    documentName: String,
     title: String,
     pageNumber: Number,
+    chunkId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "DocumentChunk"
+    },
+    supportingText: String,
     snippet: String
   },
   { _id: false }

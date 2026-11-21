@@ -17,21 +17,36 @@ export function normalizeL2(vec) {
 }
 
 /**
- * Generates a deterministic pseudo-random 768-dimensional unit vector from a string.
+ * Generates a deterministic semantic feature-hashing 768-dimensional unit vector from a string.
  * Used for testing or offline development when GEMINI_API_KEY is not configured.
+ * Words that match across query and documents activate shared dimensions to model cosine similarity.
  * 
  * @param {string} text
  * @returns {number[]}
  */
 export function generateDeterministicEmbedding(text) {
-  const hash = crypto.createHash("sha256").update(text).digest();
-  const vector = new Array(TARGET_DIMENSIONS);
-  
-  for (let i = 0; i < TARGET_DIMENSIONS; i++) {
-    // Generate pseudo-random float between -1.0 and 1.0 using hash bytes and index
-    const byte = hash[i % hash.length];
-    const rawVal = Math.sin((i + 1) * 31 + byte);
-    vector[i] = rawVal;
+  const words = (text || "")
+    .toLowerCase()
+    .replace(/[^\w\s]/g, " ")
+    .split(/\s+/)
+    .filter((w) => w.length > 2);
+
+  const vector = new Array(TARGET_DIMENSIONS).fill(0);
+
+  if (words.length === 0) {
+    for (let i = 0; i < TARGET_DIMENSIONS; i++) {
+      vector[i] = Math.sin((i + 1) * 31);
+    }
+    return normalizeL2(vector);
+  }
+
+  for (const word of words) {
+    const hash = crypto.createHash("md5").update(word).digest();
+    for (let j = 0; j < 8; j++) {
+      const idx = (hash.readUInt16BE(j * 2) + j * 97) % TARGET_DIMENSIONS;
+      const sign = hash[j] % 2 === 0 ? 1 : -1;
+      vector[idx] += sign * (1 + hash[j] / 255);
+    }
   }
 
   return normalizeL2(vector);
