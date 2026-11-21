@@ -1,0 +1,27 @@
+{
+  "name": "doubtsetu-monorepo",
+  "version": "1.0.0",
+  "description": "DoubtSetu — AI-Powered Socratic EdTech SaaS",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "server:install": "npm --prefix server install",
+    "client:install": "npm --prefix client install",
+    "install:all": "npm run server:install && npm run client:install",
+    "server:dev": "npm --prefix server run dev",
+    "client:dev": "npm --prefix client run dev",
+    "server:test": "npm --prefix server test",
+    "client:build": "npm --prefix client run build"
+  },
+  "keywords": [
+    "edtech",
+    "socratic-ai",
+    "rag",
+    "react",
+    "express",
+    "mongodb-atlas",
+    "gemini"
+  ],
+  "author": "DoubtSetu Team",
+  "license": "ISC"
+}
