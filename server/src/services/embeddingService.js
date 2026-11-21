@@ -5,6 +5,14 @@ import crypto from "crypto";
 
 const TARGET_DIMENSIONS = aiConfig.embeddingDimensions || 768;
 
+const STOP_WORDS = new Set([
+  "the", "and", "that", "this", "with", "from", "for", "are", "was",
+  "were", "been", "have", "has", "had", "what", "which", "who", "whom",
+  "whose", "when", "where", "why", "how", "all", "any", "both", "each",
+  "few", "more", "most", "other", "some", "such", "than", "too", "very",
+  "can", "will", "just", "should", "now", "unit", "explain"
+]);
+
 /**
  * Normalizes an array of numbers to unit L2 norm.
  * @param {number[]} vec
@@ -29,7 +37,7 @@ export function generateDeterministicEmbedding(text) {
     .toLowerCase()
     .replace(/[^\w\s]/g, " ")
     .split(/\s+/)
-    .filter((w) => w.length > 2);
+    .filter((w) => w.length > 2 && !STOP_WORDS.has(w));
 
   const vector = new Array(TARGET_DIMENSIONS).fill(0);
 
@@ -42,7 +50,7 @@ export function generateDeterministicEmbedding(text) {
 
   for (const word of words) {
     const hash = crypto.createHash("md5").update(word).digest();
-    for (let j = 0; j < 8; j++) {
+    for (let j = 0; j < 2; j++) {
       const idx = (hash.readUInt16BE(j * 2) + j * 97) % TARGET_DIMENSIONS;
       const sign = hash[j] % 2 === 0 ? 1 : -1;
       vector[idx] += sign * (1 + hash[j] / 255);

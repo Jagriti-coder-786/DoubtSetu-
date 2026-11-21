@@ -3,8 +3,8 @@ import { Document } from "../models/Document.js";
 import { aiConfig } from "../config/aiConfig.js";
 import { logger } from "../utils/logger.js";
 
-// Minimum cosine similarity for verified grounding (0.40 for live dense neural embeddings, 0.12 for offline feature-hashing)
-const RELEVANCE_THRESHOLD = aiConfig.apiKey ? 0.40 : 0.12;
+// Minimum cosine similarity for verified grounding (0.40 for live dense neural embeddings, 0.10 for offline feature-hashing)
+const RELEVANCE_THRESHOLD = aiConfig.apiKey ? 0.40 : 0.10;
 const MAX_CONTEXT_TOKENS = 2500;
 
 export const ABSTENTION_MESSAGE =
