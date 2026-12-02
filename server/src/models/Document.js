@@ -1,140 +1,85 @@
-import mongoose from "mongoose";
-import { tenantPlugin } from "./plugins/tenantPlugin.js";
+import mongoose from 'mongoose';
+
+const citationSchema = new mongoose.Schema(
+  {
+    id: String,
+    documentId: String,
+    page: Number,
+    quote: String,
+  },
+  { _id: false }
+);
+
+const topicSchema = new mongoose.Schema(
+  {
+    name: { type: String, required: true },
+    unit: { type: String, default: 'General' },
+    chapter: { type: String, default: 'Core Topics' },
+    summary: { type: String, default: '' },
+    evidence: [citationSchema],
+  },
+  { _id: false }
+);
+
+const chapterSchema = new mongoose.Schema(
+  {
+    title: { type: String, required: true },
+    topics: [topicSchema],
+  },
+  { _id: false }
+);
+
+const unitSchema = new mongoose.Schema(
+  {
+    unitNumber: { type: String, default: '01' },
+    title: { type: String, required: true },
+    chapters: [chapterSchema],
+  },
+  { _id: false }
+);
+
+const chunkSchema = new mongoose.Schema(
+  {
+    id: { type: String, required: true },
+    documentId: { type: String, required: true },
+    page: { type: Number, required: true },
+    text: { type: String, required: true },
+    wordCount: { type: Number, default: 0 },
+    embedding: { type: [Number], default: [] },
+  },
+  { _id: false }
+);
 
 const documentSchema = new mongoose.Schema(
   {
-    userId: {
-      type: mongoose.Schema.Types.ObjectId,
-      ref: "User",
-      required: true,
-      index: true
-    },
-    subjectId: {
-      type: mongoose.Schema.Types.ObjectId,
-      ref: "Subject",
-      index: true
-    },
-    title: {
+    owner: { type: mongoose.Schema.Types.ObjectId, required: true, index: true, ref: 'User' },
+    subject: { type: String, required: true, trim: true, maxlength: 120 },
+    name: { type: String, required: true, maxlength: 200 },
+    kind: { type: String, enum: ['syllabus', 'notes'], required: true },
+    pageCount: { type: Number, default: 0 },
+    fileSize: { type: Number, default: 0 },
+    contentHash: { type: String, default: '' },
+    pages: [{ page: Number, text: String }],
+    chunks: [chunkSchema],
+    syllabusTree: [unitSchema],
+    topics: [topicSchema],
+    status: {
       type: String,
-      required: true,
-      trim: true,
-      minlength: 2,
-      maxlength: 200
+      enum: ['queued', 'processing', 'ready', 'failed'],
+      default: 'queued',
     },
-    originalFileName: {
-      type: String,
-      required: true
+    progress: {
+      stage: { type: String, default: 'queued' },
+      percent: { type: Number, default: 0 },
+      currentPage: { type: Number, default: 0 },
+      totalPages: { type: Number, default: 0 },
+      message: { type: String, default: 'Queued for PDF processing' },
     },
-    fileSize: {
-      type: Number,
-      required: true
-    },
-    mimeType: {
-      type: String,
-      default: "application/pdf"
-    },
-    fileSha256: {
-      type: String,
-      required: true
-    },
-    storageKey: {
-      type: String,
-      required: true
-    },
-    totalPages: {
-      type: Number,
-      default: 0
-    },
-    documentType: {
-      type: String,
-      enum: ["SYLLABUS", "STUDY_MATERIAL", "QUESTION_BANK", "OTHER"],
-      default: "STUDY_MATERIAL"
-    },
-    processingStatus: {
-      type: String,
-      enum: [
-        "PENDING_UPLOAD",
-        "UPLOADED",
-        "VALIDATING",
-        "EXTRACTING",
-        "OCR_REQUIRED",
-        "SYLLABUS_ANALYSIS",
-        "CHUNKING",
-        "EMBEDDING",
-        "INDEXING",
-        "COMPLETED",
-        "FAILED"
-      ],
-      default: "PENDING_UPLOAD",
-      index: true
-    },
-    processingProgress: {
-      type: Number,
-      default: 0,
-      min: 0,
-      max: 100
-    },
-    processingLogs: [
-      {
-        stage: { type: String, required: true },
-        message: { type: String, required: true },
-        timestamp: { type: Date, default: Date.now }
-      }
-    ],
-    retryCount: {
-      type: Number,
-      default: 0,
-      min: 0
-    },
-    textDensity: {
-      type: Number,
-      default: 0
-    },
-    totalChunks: {
-      type: Number,
-      default: 0
-    },
-    extractedSyllabus: {
-      documentTitle: { type: String },
-      subject: { type: String },
-      confidenceScore: { type: Number, default: 0 },
-      units: [
-        {
-          unitNumber: { type: Number },
-          unitTitle: { type: String },
-          chapters: [
-            {
-              chapterTitle: { type: String },
-              topics: [{ type: String }],
-              subtopics: [{ type: String }]
-            }
-          ]
-        }
-      ]
-    },
-    processingError: String,
-    isScanned: {
-      type: Boolean,
-      default: false
-    },
-    ocrEngineUsed: {
-      type: String,
-      enum: ["NONE", "TESSERACT", "GEMINI_VISION"],
-      default: "NONE"
-    },
-    isArchived: {
-      type: Boolean,
-      default: false,
-      index: true
-    }
+    error: { type: String, default: '' },
   },
-  {
-    timestamps: true
-  }
+  { timestamps: true, strict: true }
 );
 
-documentSchema.index({ userId: 1, fileSha256: 1 });
-documentSchema.index({ userId: 1, isArchived: 1 });
-documentSchema.plugin(tenantPlugin);
+documentSchema.index({ owner: 1, subject: 1, kind: 1, status: 1 });
 
-export const Document = mongoose.model("Document", documentSchema);
+export const Document = mongoose.model('Document', documentSchema);

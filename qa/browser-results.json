@@ -1,0 +1,281 @@
+{
+  "contrast_audit": [
+    {
+      "theme": "light",
+      "page": 1,
+      "name": "landing",
+      "checked": 42,
+      "minRatio": 5.47,
+      "issues": []
+    },
+    {
+      "theme": "light",
+      "page": 2,
+      "name": "auth",
+      "checked": 17,
+      "minRatio": 6.23,
+      "issues": []
+    },
+    {
+      "theme": "light",
+      "page": 3,
+      "name": "dashboard",
+      "checked": 54,
+      "minRatio": 6.23,
+      "issues": []
+    },
+    {
+      "theme": "light",
+      "page": 4,
+      "name": "library",
+      "checked": 51,
+      "minRatio": 6.23,
+      "issues": []
+    },
+    {
+      "theme": "light",
+      "page": 5,
+      "name": "study",
+      "checked": 45,
+      "minRatio": 6.23,
+      "issues": []
+    },
+    {
+      "theme": "light",
+      "page": 6,
+      "name": "recall",
+      "checked": 47,
+      "minRatio": 6.23,
+      "issues": []
+    },
+    {
+      "theme": "light",
+      "page": 7,
+      "name": "memory",
+      "checked": 78,
+      "minRatio": 6.23,
+      "issues": []
+    },
+    {
+      "theme": "light",
+      "page": 8,
+      "name": "settings",
+      "checked": 26,
+      "minRatio": 6.23,
+      "issues": []
+    },
+    {
+      "theme": "dark",
+      "page": 1,
+      "name": "landing",
+      "checked": 42,
+      "minRatio": 4.73,
+      "issues": []
+    },
+    {
+      "theme": "dark",
+      "page": 2,
+      "name": "auth",
+      "checked": 17,
+      "minRatio": 6.68,
+      "issues": []
+    },
+    {
+      "theme": "dark",
+      "page": 3,
+      "name": "dashboard",
+      "checked": 54,
+      "minRatio": 6.12,
+      "issues": []
+    },
+    {
+      "theme": "dark",
+      "page": 4,
+      "name": "library",
+      "checked": 51,
+      "minRatio": 6.68,
+      "issues": []
+    },
+    {
+      "theme": "dark",
+      "page": 5,
+      "name": "study",
+      "checked": 45,
+      "minRatio": 6.12,
+      "issues": []
+    },
+    {
+      "theme": "dark",
+      "page": 6,
+      "name": "recall",
+      "checked": 47,
+      "minRatio": 6.12,
+      "issues": []
+    },
+    {
+      "theme": "dark",
+      "page": 7,
+      "name": "memory",
+      "checked": 78,
+      "minRatio": 6.12,
+      "issues": []
+    },
+    {
+      "theme": "dark",
+      "page": 8,
+      "name": "settings",
+      "checked": 26,
+      "minRatio": 6.91,
+      "issues": []
+    }
+  ],
+  "overflow_checks": [
+    {
+      "viewport": "mobile",
+      "page": 1,
+      "name": "landing",
+      "overflow": false
+    },
+    {
+      "viewport": "mobile",
+      "page": 2,
+      "name": "auth",
+      "overflow": false
+    },
+    {
+      "viewport": "mobile",
+      "page": 3,
+      "name": "dashboard",
+      "overflow": false
+    },
+    {
+      "viewport": "mobile",
+      "page": 4,
+      "name": "library",
+      "overflow": false
+    },
+    {
+      "viewport": "mobile",
+      "page": 5,
+      "name": "study",
+      "overflow": false
+    },
+    {
+      "viewport": "mobile",
+      "page": 6,
+      "name": "recall",
+      "overflow": false
+    },
+    {
+      "viewport": "mobile",
+      "page": 7,
+      "name": "memory",
+      "overflow": false
+    },
+    {
+      "viewport": "mobile",
+      "page": 8,
+      "name": "settings",
+      "overflow": false
+    },
+    {
+      "viewport": "tablet",
+      "page": 1,
+      "name": "landing",
+      "overflow": false
+    },
+    {
+      "viewport": "tablet",
+      "page": 2,
+      "name": "auth",
+      "overflow": false
+    },
+    {
+      "viewport": "tablet",
+      "page": 3,
+      "name": "dashboard",
+      "overflow": false
+    },
+    {
+      "viewport": "tablet",
+      "page": 4,
+      "name": "library",
+      "overflow": false
+    },
+    {
+      "viewport": "tablet",
+      "page": 5,
+      "name": "study",
+      "overflow": false
+    },
+    {
+      "viewport": "tablet",
+      "page": 6,
+      "name": "recall",
+      "overflow": false
+    },
+    {
+      "viewport": "tablet",
+      "page": 7,
+      "name": "memory",
+      "overflow": false
+    },
+    {
+      "viewport": "tablet",
+      "page": 8,
+      "name": "settings",
+      "overflow": false
+    },
+    {
+      "viewport": "desktop",
+      "page": 1,
+      "name": "landing",
+      "overflow": false
+    },
+    {
+      "viewport": "desktop",
+      "page": 2,
+      "name": "auth",
+      "overflow": false
+    },
+    {
+      "viewport": "desktop",
+      "page": 3,
+      "name": "dashboard",
+      "overflow": false
+    },
+    {
+      "viewport": "desktop",
+      "page": 4,
+      "name": "library",
+      "overflow": false
+    },
+    {
+      "viewport": "desktop",
+      "page": 5,
+      "name": "study",
+      "overflow": false
+    },
+    {
+      "viewport": "desktop",
+      "page": 6,
+      "name": "recall",
+      "overflow": false
+    },
+    {
+      "viewport": "desktop",
+      "page": 7,
+      "name": "memory",
+      "overflow": false
+    },
+    {
+      "viewport": "desktop",
+      "page": 8,
+      "name": "settings",
+      "overflow": false
+    }
+  ],
+  "page_errors": [],
+  "console_errors": [],
+  "sample_flow": "passed"
+}

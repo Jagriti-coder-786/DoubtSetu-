@@ -1,39 +1,44 @@
-import mongoose from "mongoose";
-import { env } from "./env.js";
-import { logger } from "../utils/logger.js";
+import mongoose from 'mongoose';
 
-/**
- * Connect to MongoDB with connection pooling and reconnection logic
- */
-export async function connectDB(uri = env.mongoUri) {
-  try {
-    const conn = await mongoose.connect(uri, {
-      maxPoolSize: 25,
-      serverSelectionTimeoutMS: 5000,
-      socketTimeoutMS: 45000
-    });
+let connected = false;
 
-    logger.info(`MongoDB Connected: ${conn.connection.host}/${conn.connection.name}`);
-
-    mongoose.connection.on("error", (err) => {
-      logger.error("MongoDB runtime connection error:", err);
-    });
-
-    mongoose.connection.on("disconnected", () => {
-      logger.warn("MongoDB disconnected. Attempting reconnection...");
-    });
-
-    return conn;
-  } catch (error) {
-    logger.error("Failed to connect to MongoDB:", error);
-    if (!env.isTest) {
-      process.exit(1);
-    }
-    throw error;
-  }
+export async function connectDB(uri) {
+  if (connected && mongoose.connection.readyState === 1) return mongoose.connection;
+  await mongoose.connect(uri, {
+    maxPoolSize: 10,
+    serverSelectionTimeoutMS: 12000,
+  });
+  connected = true;
+  return mongoose.connection;
 }
 
 export async function disconnectDB() {
-  await mongoose.disconnect();
-  logger.info("MongoDB Disconnected cleanly.");
+  if (mongoose.connection.readyState !== 0) {
+    await mongoose.disconnect();
+    connected = false;
+  }
+}
+
+export async function withOptionalTransaction(fn) {
+  const topologyType = mongoose.connection?.client?.topology?.description?.type;
+  const supportsTx = topologyType && topologyType !== 'Single' && topologyType !== 'Unknown';
+  if (!supportsTx) {
+    return fn(null);
+  }
+  const session = await mongoose.startSession();
+  try {
+    let output;
+    await session.withTransaction(async () => {
+      output = await fn(session);
+    });
+    return output;
+  } catch (err) {
+    // Fallback cleanly if server rejects transactions (e.g., standalone instance)
+    if (String(err?.message || '').includes('Transaction numbers are only allowed')) {
+      return fn(null);
+    }
+    throw err;
+  } finally {
+    await session.endSession();
+  }
 }

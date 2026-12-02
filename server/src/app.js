@@ -1,58 +1,46 @@
-import express from "express";
-import cors from "cors";
-import cookieParser from "cookie-parser";
-import morgan from "morgan";
-import { env } from "./config/env.js";
-import { configureSecurityHeaders } from "./middleware/securityHeaders.js";
-import { errorHandler, notFoundHandler } from "./middleware/errorMiddleware.js";
-import apiRouter from "./routes/index.js";
+import express from 'express';
+import mongoose from 'mongoose';
+import { existsSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { applySecurityMiddleware, errorHandler } from './middleware/security.js';
+import { authRouter } from './routes/auth.js';
+import { documentsRouter } from './routes/documents.js';
+import { masteryRouter } from './routes/mastery.js';
+import { recallRouter } from './routes/recall.js';
+import { studyRouter } from './routes/study.js';
 
-const app = express();
+export function createApp() {
+  const app = express();
 
-// Security Headers
-app.use(configureSecurityHeaders);
+  applySecurityMiddleware(app);
 
-// CORS Configuration
-const corsOptions = {
-  origin: (origin, callback) => {
-    if (!origin || env.allowedOrigins.includes(origin) || !env.isProduction) {
-      callback(null, true);
-    } else {
-      callback(new Error("CORS policy violation: Origin not allowed"));
-    }
-  },
-  credentials: true,
-  methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
-  allowedHeaders: ["Content-Type", "Authorization", "X-Requested-With"]
-};
-app.use(cors(corsOptions));
+  app.get('/api/health', (_req, res) => {
+    res.json({
+      ok: true,
+      db: mongoose.connection.readyState === 1,
+      timestamp: new Date().toISOString(),
+    });
+  });
 
-// HTTP Request Logging
-if (!env.isTest) {
-  app.use(morgan(env.isProduction ? "combined" : "dev"));
+  app.use('/api', authRouter);
+  app.use('/api', documentsRouter);
+  app.use('/api', studyRouter);
+  app.use('/api', recallRouter);
+  app.use('/api', masteryRouter);
+
+  app.use('/api', (_req, res) => {
+    res.status(404).json({ error: 'Endpoint not found' });
+  });
+
+  const distDir = fileURLToPath(new URL('../../client/dist/', import.meta.url));
+  if (existsSync(distDir)) {
+    app.use(express.static(distDir));
+    app.get(/.*/, (_req, res) => {
+      res.sendFile(resolve(distDir, 'index.html'));
+    });
+  }
+
+  app.use(errorHandler);
+  return app;
 }
-
-// Body Parsing with raw buffer capture for HMAC webhook verification
-app.use(
-  express.json({
-    limit: "1mb",
-    verify: (req, res, buf) => {
-      req.rawBody = buf;
-    }
-  })
-);
-app.use(express.urlencoded({ extended: true, limit: "1mb" }));
-
-// Cookie Parsing with signed secret
-app.use(cookieParser(env.cookieSecret));
-
-// Mount Primary API Router
-app.use(env.apiPrefix, apiRouter);
-
-// 404 Route Not Found
-app.use(notFoundHandler);
-
-// Centralized RFC 7807 Error Handler
-app.use(errorHandler);
-
-export default app;

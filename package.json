@@ -1,28 +1,29 @@
 {
-  "name": "doubtsetu-monorepo",
-  "version": "1.0.0",
-  "description": "DoubtSetu — AI-Powered Socratic EdTech SaaS",
+  "name": "doubtsetu",
   "private": true,
+  "version": "1.0.0",
   "type": "module",
-  "scripts": {
-    "server:install": "npm --prefix server install",
-    "client:install": "npm --prefix client install",
-    "install:all": "npm run server:install && npm run client:install",
-    "server:dev": "npm --prefix server run dev",
-    "client:dev": "npm --prefix client run dev",
-    "server:test": "npm --prefix server test",
-    "test": "npm --prefix server test",
-    "client:build": "npm --prefix client run build"
-  },
-  "keywords": [
-    "edtech",
-    "socratic-ai",
-    "rag",
-    "react",
-    "express",
-    "mongodb-atlas",
-    "gemini"
+  "workspaces": [
+    "client",
+    "server"
   ],
-  "author": "DoubtSetu Team",
-  "license": "ISC"
+  "scripts": {
+    "dev": "concurrently -k \"npm run dev -w server\" \"npm run dev -w client\"",
+    "build": "npm run build -w client",
+    "start": "npm run start -w server",
+    "test": "npm run test:unit && npm run test:integration",
+    "test:unit": "node --test server/test/learning.test.js server/test/security.test.js",
+    "test:integration": "node --env-file-if-exists=server/.env --test server/test/api.integration.test.js"
+  },
+  "devDependencies": {
+    "concurrently": "^9.1.2",
+    "playwright-core": "^1.65.2",
+    "rollup": "npm:@rollup/wasm-node@^4.69.3"
+  },
+  "overrides": {
+    "rollup": "npm:@rollup/wasm-node@^4.69.3"
+  },
+  "engines": {
+    "node": ">=22"
+  }
 }
