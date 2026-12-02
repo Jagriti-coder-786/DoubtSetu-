@@ -107,7 +107,7 @@ export async function generateSocraticCompletion({
   maxRetries = 2
 }) {
   const startTime = Date.now();
-  const modelUsed = aiConfig.socraticModelName || "gemini-2.5-flash";
+  const modelUsed = aiConfig.socraticModelName || "gemini-3.8-flash";
 
   // Offline / Test Fallback when API key is missing
   if (!aiConfig.apiKey) {

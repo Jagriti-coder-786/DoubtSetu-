@@ -1,6 +1,10 @@
 import dotenv from "dotenv";
+import path from "path";
+import { fileURLToPath } from "url";
 import Joi from "joi";
 
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+dotenv.config({ path: path.resolve(__dirname, "../../.env") });
 dotenv.config();
 
 const envSchema = Joi.object({
@@ -17,8 +21,8 @@ const envSchema = Joi.object({
   COOKIE_SECRET: Joi.string().min(16).default("doubtsetu_default_dev_cookie_signing_secret_key"),
   
   GEMINI_API_KEY: Joi.string().allow("").optional().default(""),
-  GEMINI_MODEL_SOCRATIC_CHAT: Joi.string().default("gemini-2.5-flash"),
-  GEMINI_MODEL_SYLLABUS_PARSER: Joi.string().default("gemini-2.5-pro"),
+  GEMINI_MODEL_SOCRATIC_CHAT: Joi.string().default("gemini-3.8-flash"),
+  GEMINI_MODEL_SYLLABUS_PARSER: Joi.string().default("gemini-3.8-flash"),
   GEMINI_MODEL_EMBEDDING: Joi.string().default("gemini-embedding-001"),
   GEMINI_EMBEDDING_DIMENSIONS: Joi.number().default(768),
   

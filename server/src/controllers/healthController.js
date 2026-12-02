@@ -18,7 +18,7 @@ export class HealthController {
         rssMb: Math.round(mem.rss / (1024 * 1024)),
         heapUsedMb: Math.round(mem.heapUsed / (1024 * 1024))
       },
-      aiModel: env.ai?.socraticModel || "gemini-2.5-flash",
+      aiModel: env.ai?.socraticModel || "gemini-3.8-flash",
       uptime: process.uptime(),
       timestamp: new Date().toISOString()
     });

@@ -69,7 +69,7 @@
   {
     "email": "student@example.com",
     "password": "StrongPassword123!",
-    "fullName": "Aarav Patel",
+    "fullName": "Ruhi Singh",
     "targetExam": "JEE Advanced 2027",
     "targetExamDate": "2027-05-20"
   }
@@ -82,7 +82,7 @@
       "user": {
         "id": "664fa8120b41c3001a1e0001",
         "email": "student@example.com",
-        "fullName": "Aarav Patel",
+        "fullName": "Ruhi Singh",
         "role": "STUDENT",
         "planTier": "FREE"
       },

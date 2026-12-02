@@ -4,8 +4,11 @@ export const quizService = {
   /**
    * Generates questions and creates a new QuizSet.
    */
-  async generateQuiz(payload) {
-    const res = await api.post("/quizzes/generate", payload);
+  async generateQuiz(payload, options = {}) {
+    const res = await api.post("/quizzes/generate", payload, {
+      timeout: 60000,
+      signal: options.signal
+    });
     return res.data.data;
   },
 

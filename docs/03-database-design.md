@@ -148,9 +148,9 @@ const pipeline = [
 ```json
 {
   "_id": "664fa8120b41c3001a1e0001",
-  "email": "aarav.patel@example.com",
+  "email": "ruhi.singh@example.com",
   "passwordHash": "$2b$12$e8xL48s6WwR63P9x4uGgPe0...",
-  "fullName": "Aarav Patel",
+  "fullName": "Ruhi Singh",
   "role": "STUDENT",
   "planTier": "PRO",
   "targetExam": "JEE Advanced 2027",

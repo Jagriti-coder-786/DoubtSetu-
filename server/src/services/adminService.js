@@ -5,6 +5,7 @@ import { Document } from "../models/Document.js";
 import { DocumentChunk } from "../models/DocumentChunk.js";
 import { UsageLog } from "../models/UsageLog.js";
 import { AuditLog } from "../models/AuditLog.js";
+import { env } from "../config/env.js";
 import { logger } from "../utils/logger.js";
 
 /**
@@ -85,7 +86,7 @@ export async function getPlatformMetrics() {
       totalVectorChunks: totalChunks,
       totalAiQueries,
       totalTokensConsumed,
-      aiModel: "gemini-2.5-flash",
+      aiModel: env.ai?.socraticModel || "gemini-3.8-flash",
       embeddingModel: "gemini-embedding-001 (768d)"
     }
   };

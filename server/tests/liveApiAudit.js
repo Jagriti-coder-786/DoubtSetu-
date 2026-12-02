@@ -82,7 +82,7 @@ async function runLiveAudit() {
     const testUserData = {
       email: "audit.student@doubtsetu.com",
       password: "AuditSecurePassword2026!",
-      fullName: "Audit Student Aarav",
+      fullName: "Audit Student Ruhi",
       targetExam: "JEE Advanced 2027",
       targetExamDate: "2027-05-20"
     };

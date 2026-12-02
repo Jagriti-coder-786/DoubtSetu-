@@ -49,17 +49,28 @@ export async function createQuiz({
   }
 
   if (!resolvedSubjectId) {
-    const defaultSubject = await Subject.findOne({ userId }).lean();
-    if (defaultSubject) {
-      resolvedSubjectId = defaultSubject._id;
+    let defaultSubject = await Subject.findOne({ userId }).lean();
+    if (!defaultSubject) {
+      defaultSubject = await Subject.create({
+        userId,
+        name: "General Curriculum",
+        description: "Auto-created curriculum subject for uploaded study materials"
+      });
     }
+    resolvedSubjectId = defaultSubject._id;
   }
 
   if (!resolvedTopicId && resolvedSubjectId) {
-    const defaultTopic = await Topic.findOne({ userId, subjectId: resolvedSubjectId }).lean();
-    if (defaultTopic) {
-      resolvedTopicId = defaultTopic._id;
+    let defaultTopic = await Topic.findOne({ userId, subjectId: resolvedSubjectId }).lean();
+    if (!defaultTopic) {
+      defaultTopic = await Topic.create({
+        userId,
+        subjectId: resolvedSubjectId,
+        title: title ? title.slice(0, 80) : "Core Concepts",
+        description: "Curriculum topic for active recall quizzes"
+      });
     }
+    resolvedTopicId = defaultTopic._id;
   }
 
   // Generate verified questions grounded in student's chunks

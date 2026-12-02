@@ -32,6 +32,7 @@ export function QuizCenterPage() {
   const [genMode, setGenMode] = useState("PRACTICE");
   const [genCount, setGenCount] = useState(5);
   const [genTitle, setGenTitle] = useState("");
+  const [genError, setGenError] = useState("");
 
   useEffect(() => {
     loadData();
@@ -59,6 +60,7 @@ export function QuizCenterPage() {
     e.preventDefault();
     if (generating) return;
     setGenerating(true);
+    setGenError("");
     try {
       const created = await quizService.generateQuiz({
         title: genTitle.trim() || undefined,
@@ -70,7 +72,7 @@ export function QuizCenterPage() {
       setShowGenerateModal(false);
       navigate(`/quizzes/${created._id}`);
     } catch (err) {
-      alert("Failed to generate quiz: " + (err.response?.data?.detail || err.message));
+      setGenError(err.response?.data?.error?.message || err.message || "Failed to generate quiz.");
     } finally {
       setGenerating(false);
     }
@@ -93,7 +95,10 @@ export function QuizCenterPage() {
         <Button
           variant="primary"
           className="gap-2 shadow-lg shadow-brand-indigo/25"
-          onClick={() => setShowGenerateModal(true)}
+          onClick={() => {
+            setGenError("");
+            setShowGenerateModal(true);
+          }}
         >
           <Sparkles className="h-4 w-4" />
           <span>Generate New Quiz</span>
@@ -163,7 +168,10 @@ export function QuizCenterPage() {
                   variant="secondary"
                   size="sm"
                   className="gap-1.5 text-xs flex-shrink-0"
-                  onClick={() => setShowGenerateModal(true)}
+                  onClick={() => {
+            setGenError("");
+            setShowGenerateModal(true);
+          }}
                 >
                   <RotateCcw className="h-3 w-3" />
                   <span>Review</span>
@@ -196,7 +204,10 @@ export function QuizCenterPage() {
               variant="primary"
               size="sm"
               className="gap-2 mx-auto"
-              onClick={() => setShowGenerateModal(true)}
+              onClick={() => {
+            setGenError("");
+            setShowGenerateModal(true);
+          }}
             >
               <Plus className="h-3.5 w-3.5" />
               <span>Generate Quiz Now</span>
@@ -255,6 +266,12 @@ export function QuizCenterPage() {
             </div>
 
             <form onSubmit={handleCreateQuiz} className="space-y-4">
+              {genError && (
+                <div className="p-3 rounded-xl bg-red-500/10 border border-red-500/20 flex items-start gap-2.5 text-xs text-red-400">
+                  <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5" />
+                  <span>{genError}</span>
+                </div>
+              )}
               <div>
                 <label className="block text-xs font-semibold text-slate-300 mb-1.5">
                   Quiz Title (Optional)

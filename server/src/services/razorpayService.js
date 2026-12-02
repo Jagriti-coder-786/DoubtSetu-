@@ -11,7 +11,7 @@ import { logger } from "../utils/logger.js";
 
 // Initialize Razorpay client if credentials are configured
 let razorpayInstance = null;
-if (env.razorpay?.keyId && env.razorpay?.keySecret) {
+if (!env.isTest && env.razorpay?.keyId && env.razorpay?.keySecret) {
   try {
     razorpayInstance = new Razorpay({
       key_id: env.razorpay.keyId,
@@ -107,7 +107,7 @@ export function verifyPaymentSignature({ razorpayOrderId, razorpayPaymentId, raz
     return false;
   }
 
-  const secret = env.razorpay?.keySecret || "mock_secret_for_tests";
+  const secret = (env.isTest ? null : env.razorpay?.keySecret) || "mock_secret_for_tests";
   const body = `${razorpayOrderId}|${razorpayPaymentId}`;
 
   const expectedSignature = crypto

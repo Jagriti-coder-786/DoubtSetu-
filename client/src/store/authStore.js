@@ -28,11 +28,13 @@ export const useAuthStore = create((set, get) => ({
     });
   },
 
+  clearError: () => set({ error: null }),
+
   // Initialize Auth from HttpOnly Cookie on page refresh
   initAuth: async () => {
     try {
       set({ isLoading: true });
-      const res = await axios.post("/api/auth/refresh", {}, { withCredentials: true });
+      const res = await axios.post("/api/auth/refresh", {}, { withCredentials: true, timeout: 10000 });
       const { user, accessToken } = res.data.data;
       set({
         user,
@@ -55,7 +57,7 @@ export const useAuthStore = create((set, get) => ({
   login: async (email, password) => {
     try {
       set({ isLoading: true, error: null });
-      const res = await axios.post("/api/auth/login", { email, password }, { withCredentials: true });
+      const res = await axios.post("/api/auth/login", { email, password }, { withCredentials: true, timeout: 15000 });
       const { user, accessToken } = res.data.data;
       set({
         user,

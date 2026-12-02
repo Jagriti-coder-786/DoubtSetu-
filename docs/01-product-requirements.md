@@ -39,12 +39,12 @@ Modern learners across competitive, higher-education, and secondary curricula en
 
 ## 4. User Personas
 
-### Persona A: "Aarav" — The Anxious Competitive Exam Aspirant
+### Persona A: "Ruhi" — The Anxious Competitive Exam Aspirant
 * **Demographics**: 17 years old, Grade 12 (Science/PCM), preparing for JEE Mains & Advanced.
 * **Context**: Enrolled in a physical coaching institute; carries 1,200+ pages of PDF study modules across Physics, Chemistry, and Mathematics.
 * **Goals**: Wants to resolve complex numerical doubts at 11 PM without waiting 24 hours for teacher office hours; needs to retain multi-step derivations and organic chemistry reaction mechanisms.
 * **Pain Points**: Copying questions into ChatGPT yields university-level calculus or unverified formulas outside his syllabus. He spends hours re-reading chapters he already knows while neglecting decayed concepts.
-* **DoubtSetu Fit**: Aarav uploads his coaching modules; DoubtSetu maps questions to his specific chapter syllabus, gives him a 2-sentence Socratic hint to unstick his derivation, and schedules active-recall flashcards 3 days later based on his decay curve.
+* **DoubtSetu Fit**: Ruhi uploads her coaching modules; DoubtSetu maps questions to her specific chapter syllabus, gives her a 2-sentence Socratic hint to unstick her derivation, and schedules active-recall flashcards 3 days later based on her decay curve.
 
 ### Persona B: "Priya" — The Overwhelmed Medical Undergraduate
 * **Demographics**: 21 years old, 2nd-year MBBS student.

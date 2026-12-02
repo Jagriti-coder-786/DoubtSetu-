@@ -6,9 +6,9 @@ import { RefreshToken } from "../src/models/RefreshToken.js";
 
 describe("Authentication & Token Lifecycle Suite", () => {
   const testUser = {
-    email: "aarav.patel@doubtsetu.com",
+    email: "ruhi.singh@doubtsetu.com",
     password: "StrongPassword123!",
-    fullName: "Aarav Patel",
+    fullName: "Ruhi Singh",
     targetExam: "JEE Advanced 2027"
   };
 

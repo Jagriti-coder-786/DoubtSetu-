@@ -15,11 +15,13 @@ export function SettingsPage() {
   );
   const [isSaving, setIsSaving] = useState(false);
   const [savedSuccess, setSavedSuccess] = useState(false);
+  const [saveError, setSaveError] = useState("");
 
   const handleSave = async (e) => {
     e.preventDefault();
     setIsSaving(true);
     setSavedSuccess(false);
+    setSaveError("");
 
     try {
       const res = await api.patch("/users/profile", {
@@ -29,8 +31,8 @@ export function SettingsPage() {
       });
       setSession(res.data.data.user, accessToken);
       setSavedSuccess(true);
-    } catch {
-      // handled by global interceptor
+    } catch (err) {
+      setSaveError(err.response?.data?.error?.message || "Failed to save profile settings.");
     } finally {
       setIsSaving(false);
     }
@@ -81,6 +83,12 @@ export function SettingsPage() {
               onChange={(e) => setTargetExamDate(e.target.value)}
             />
           </div>
+
+          {saveError && (
+            <div className="p-3 rounded-xl bg-red-500/10 border border-red-500/20 text-red-400 flex items-center gap-2 text-xs">
+              <span>{saveError}</span>
+            </div>
+          )}
 
           {savedSuccess && (
             <div className="p-3 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 flex items-center gap-2 text-xs">

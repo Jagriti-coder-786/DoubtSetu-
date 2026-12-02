@@ -67,7 +67,7 @@ export function RegisterPage() {
             label="Full Name *"
             name="fullName"
             icon={User}
-            placeholder="Aarav Patel"
+            placeholder="Ruhi Singh"
             value={formData.fullName}
             onChange={handleChange}
             required

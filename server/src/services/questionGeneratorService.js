@@ -4,6 +4,7 @@ import { DocumentChunk } from "../models/DocumentChunk.js";
 import { aiConfig } from "../config/aiConfig.js";
 import { logger } from "../utils/logger.js";
 import { classifyGeminiError } from "./geminiService.js";
+import { ApiError } from "../utils/apiError.js";
 
 /**
  * Validates a single generated question against quality, structure, and provenance rules.
@@ -141,16 +142,19 @@ export function generateDeterministicQuestions(chunks, count = 5, difficulty = "
 export async function generateGeminiQuestions(chunks, count = 5, difficulty = "MEDIUM", metadata = {}) {
   const genAI = new GoogleGenerativeAI(aiConfig.apiKey);
   const model = genAI.getGenerativeModel({
-    model: aiConfig.socraticModelName || "gemini-2.5-flash",
+    model: aiConfig.socraticModelName || "gemini-3.8-flash",
     generationConfig: {
       temperature: 0.2,
       responseMimeType: "application/json"
     }
   });
 
-  const contextSegments = chunks.map((c, idx) => 
-    `[CHUNK ${idx} | Doc: ${c.documentId} | Page: ${c.pageNumber || c.pageStart || 1} | ChunkId: ${c._id}]\n${c.text}`
-  ).join("\n\n---\n\n");
+  const contextSegments = chunks
+    .slice(0, 8)
+    .map((c, idx) =>
+      `[CHUNK ${idx} | Doc: ${c.documentId} | Page: ${c.pageNumber || c.pageStart || 1}]\n${(c.text || "").slice(0, 1200)}`
+    )
+    .join("\n\n---\n\n");
 
   const prompt = `You are an expert academic curriculum examiner.
 Generate exactly ${count} multiple-choice questions (MCQs) of ${difficulty.toUpperCase()} difficulty strictly grounded in the following curriculum chunks.
@@ -175,16 +179,21 @@ RULES:
   }
 ]`;
 
+  const tGeminiStart = Date.now();
   const result = await model.generateContent(prompt);
+  const geminiMs = Date.now() - tGeminiStart;
   const textResponse = result.response.text();
 
+  const tParseStart = Date.now();
   let parsed;
   try {
     parsed = JSON.parse(textResponse);
   } catch (err) {
-    logger.warn(`[Question Generator] Failed to parse JSON from Gemini response: ${err.message}`);
+    logger.warn(`[Question Generator] Failed to parse JSON from Gemini response (${geminiMs}ms): ${err.message}`);
     return generateDeterministicQuestions(chunks, count, difficulty, metadata);
   }
+  const parseMs = Date.now() - tParseStart;
+  logger.info(`[Question Generator] Gemini=${geminiMs}ms, Parse=${parseMs}ms, Chunks=${Math.min(chunks.length, 8)}, Requested=${count}`);
 
   if (!Array.isArray(parsed)) {
     throw new Error("Gemini returned non-array question payload.");
@@ -249,7 +258,7 @@ export async function generateQuizQuestions({
   difficulty = "MEDIUM"
 }) {
   if (!userId) {
-    throw new Error("userId is required for question generation.");
+    throw ApiError.badRequest("userId is required for question generation.", "MISSING_USER_ID");
   }
 
   const query = { userId };
@@ -257,16 +266,22 @@ export async function generateQuizQuestions({
   if (subjectId) query.subjectId = subjectId;
   if (documentId) query.documentId = documentId;
 
-  // Retrieve up to 20 candidate chunks for question grounding
-  let chunks = await DocumentChunk.find(query).limit(20).lean();
+  const tRetrievalStart = Date.now();
+  // Retrieve up to 12 candidate chunks for question grounding
+  let chunks = await DocumentChunk.find(query).limit(12).lean();
 
   if (!chunks || chunks.length === 0) {
     // If specific topic had no chunks, fall back to any chunks belonging to the student
-    chunks = await DocumentChunk.find({ userId }).limit(20).lean();
+    chunks = await DocumentChunk.find({ userId }).limit(12).lean();
   }
+  const retrievalMs = Date.now() - tRetrievalStart;
+  logger.info(`[Question Generator] Retrieval=${retrievalMs}ms, FoundChunks=${chunks?.length || 0}`);
 
   if (!chunks || chunks.length === 0) {
-    throw new Error("No processed documents or curriculum chunks found to generate questions from. Please upload a PDF first.");
+    throw ApiError.badRequest(
+      "No processed documents or curriculum chunks found to generate questions from. Please upload a PDF first.",
+      "NO_DOCUMENT_CHUNKS"
+    );
   }
 
   const metadata = { userId, subjectId, topicId, documentId };
