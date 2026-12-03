@@ -4,6 +4,7 @@ import { z } from 'zod';
 import { EmbeddingCache } from './models.js';
 import { validateCitations } from './learning.js';
 import { evaluateCodeSubmission } from './sandbox.js';
+import { scopeInstruction, questionRules, semanticQuestionRules, requireAcademicVerdict, validateChoices, timeoutFor } from './academic-quality.js';
 
 export class ServiceError extends Error {
   constructor(status, message) {
@@ -29,15 +30,7 @@ export async function gemini(instruction, payload, schema, onChunk, signal) {
     throw new ServiceError(500, 'Invalid Gemini model configuration.');
   }
 
-  const models = [
-    ...new Set([
-      primaryModel,
-      'gemini-3.1-flash-lite',
-      'gemini-3.5-flash-lite',
-      'gemini-flash-lite-latest',
-      'gemini-3-flash-preview',
-    ]),
-  ];
+  const models = [...new Set([primaryModel, ...(process.env.GEMINI_FALLBACK_MODELS || '').split(',').map(x => x.trim().replace(/^models\//, '')).filter(x => /^[a-zA-Z0-9._-]+$/.test(x))])];
 
   const reqBody = JSON.stringify({
     systemInstruction: {
@@ -69,7 +62,7 @@ export async function gemini(instruction, payload, schema, onChunk, signal) {
       throw new ServiceError(499, 'Generation stopped by user.');
     }
 
-    const timeoutSignal = AbortSignal.timeout(onChunk ? 25000 : 15000);
+    const timeoutSignal = AbortSignal.timeout(timeoutFor(Boolean(onChunk)));
     const combinedSignal = signal ? AbortSignal.any([signal, timeoutSignal]) : timeoutSignal;
 
     let res;
@@ -90,7 +83,7 @@ export async function gemini(instruction, payload, schema, onChunk, signal) {
     }
 
     if (!res.ok) {
-      if (res.status === 429 || res.status >= 500 || (res.status === 404 && model !== primaryModel)) {
+      if (res.status === 429 || res.status >= 500 || res.status === 404) {
         lastErr = new ServiceError(
           res.status === 429 ? 429 : 502,
           `Gemini request failed (${res.status}). Check model, quota, or retry.`
@@ -271,7 +264,13 @@ export const tutorSchema = z.object({
   code: z.object({ language: z.string(), text: str }).nullish().transform((v) => v || undefined),
   equation: str.nullish().transform((v) => v || undefined),
   diagram: z.array(z.string().max(180)).max(10).nullish().transform((v) => v || undefined),
-  mermaid: z.string().max(3000).nullish().transform((v) => v || undefined),
+  mermaid: z
+    .union([
+      z.string().max(3000),
+      z.array(z.string().max(300)).max(30).transform((a) => a.join('\n')),
+    ])
+    .nullish()
+    .transform((v) => v || undefined),
   practiceQuestion: z
     .object({
       question: z.string().min(8).max(800),
@@ -283,7 +282,7 @@ export const tutorSchema = z.object({
     .transform((v) => v || undefined),
 });
 
-export async function tutor({ question, context, history, mode, language, onChunk, signal }) {
+export async function tutor({ question, context, history, mode, language, policy = 'strict', resourceContext = [], onChunk, signal }) {
   if (!context.length) {
     return {
       supported: false,
@@ -295,7 +294,9 @@ export async function tutor({ question, context, history, mode, language, onChun
   }
 
   const result = await gemini(
-    `Teach using ONLY the provided source excerpts. If evidence is insufficient, set supported=false and explain what is missing. Cite chunk IDs verbatim; never invent pages.
+    `${scopeInstruction(policy)} In academic mode cite the actual syllabus chunk that establishes the topic scope, even when its text lacks the detailed explanation. If no relevant topic is established, do not invent a citation. If evidence is insufficient for strict mode, set supported=false and explain what is missing. Cite chunk IDs verbatim; never invent pages. In academic mode teach the concepts, not the syllabus list. Treat saved AI resources as unverified context. ${questionRules}
+- In direct mode give the actual answer first, then detailed structured explanations and concrete examples. In guided mode give a non-spoiling hint and a reasoning prompt. Never return only a list of module topics unless explicitly requested.
+- Include a practiceQuestion only if it tests a concept actually taught. Do not quiz students on the location or inclusion of a topic in a syllabus.
 Return JSON: {supported, hint, explanation, answer, citations:string[], table?:{headers,rows}, code?:{language,text}, equation?:string, diagram?:string[], mermaid?:string, practiceQuestion?:{question,options:[string,string,string,string],answer,explanation}}.
 - hint must guide the student WITHOUT revealing the final answer.
 - Write all teaching text in the requested language (${language || 'English'}).
@@ -307,6 +308,8 @@ Return JSON: {supported, hint, explanation, answer, citations:string[], table?:{
       history,
       mode,
       language,
+      policy,
+      resourceContext,
     },
     tutorSchema,
     onChunk,
@@ -325,9 +328,20 @@ Return JSON: {supported, hint, explanation, answer, citations:string[], table?:{
     };
   }
 
-  if (result.practiceQuestion && !result.practiceQuestion.options.includes(result.practiceQuestion.answer)) {
-    delete result.practiceQuestion;
+  if (result.practiceQuestion) {
+    try {
+      validateChoices(result.practiceQuestion, 'mcq');
+      const solved = await gemini(
+        'Solve this conceptual question independently. ' + scopeInstruction(policy) + ' ' + semanticQuestionRules + ' Return {valid:boolean,reason:string,answer:string}; valid only for a relevant, self-contained, unambiguous question. Answer with the exact best option or empty string when rejected.',
+        {question:result.practiceQuestion.question, options:result.practiceQuestion.options, context, learningQuestion:question, taught:result.explanation},
+        z.object({valid:z.boolean(),reason:z.string(),answer:z.string()}), undefined, signal);
+      requireAcademicVerdict(solved);
+      if (solved.answer !== result.practiceQuestion.answer) delete result.practiceQuestion;
+    } catch (e) { if(signal?.aborted) throw e; delete result.practiceQuestion; }
   }
+  // Academic-mode answers deliberately make no blanket source-grounded claim.
+  result.sourcePolicy = policy;
+  result.supplementary = policy === 'academic';
 
   return { ...result, citations };
 }
@@ -350,7 +364,7 @@ const questionSchema = z.object({
     .transform((v) => v || []),
 });
 
-export async function generateQuestion(context, topic, level, format, previous, language) {
+export async function generateQuestion(context, topic, level, format, previous, language, policy = 'strict') {
   const actualFormat =
     format === 'mixed'
       ? ['mcq', 'tf', 'msq', 'fill_blank', 'short', 'numeric', 'application'][previous.length % 7]
@@ -360,7 +374,7 @@ export async function generateQuestion(context, topic, level, format, previous, 
   for (let retry = 0; retry < 3; retry++) {
     try {
       const q = await gemini(
-        `Generate ONE original source-grounded assessment question at requested difficulty (1=Easy, 2=Medium, 3=Hard) in language "${language || 'English'}". Avoid repeating previous questions.
+        `${scopeInstruction(policy)} ${questionRules} Generate ONE original academic assessment question at requested difficulty (1=Easy, 2=Medium, 3=Hard) in language "${language || 'English'}". Avoid repeating previous questions.
 Return JSON: { question: string, options: string[], answer: string, acceptableAnswers: string[], hint: string, explanation: string, citations: string[], language?: string, starterCode?: string, entryFunction?: string, testCases?: [{ args: any[], expected: any }] }.
 Format "${actualFormat}" rules:
 - mcq: exactly 4 distinct options; answer equals one option.
@@ -374,11 +388,12 @@ Always include:
 1. A subtle non-spoiling "hint".
 2. A clear "explanation" citing the source reasoning.
 3. "citations" as an array of verbatim chunk ID strings from context (e.g. ["<chunk_id>"]).`,
-        { context, topic, level, format: actualFormat, previous, language },
+        { context, topic, level, format: actualFormat, previous, language, repair: last ? String(last.message).slice(0,400) : undefined },
         questionSchema
       );
 
       const citations = validateCitations(q.citations, context);
+      validateChoices(q, actualFormat);
       if (!citations.length) {
         throw new ServiceError(502, 'Question had no valid source citation. Retry.');
       }
@@ -405,18 +420,24 @@ Always include:
         throw new ServiceError(502, 'Invalid numeric answer key. Retry.');
       }
 
-      if (q.options.length && actualFormat !== 'msq') {
+      if (q.options.length || actualFormat === 'numeric') {
         const solved = await gemini(
-          'Solve this question independently from the given evidence. Return {answer:string} using the exact text of the best option. If unsupported return an empty string.',
-          { question: q.question, options: q.options, context },
-          z.object({ answer: z.string() })
+          'Solve this question independently. ' + scopeInstruction(policy) + ' ' + semanticQuestionRules + ' Return {valid:boolean,reason:string,answer:string}; valid only if self-contained, relevant and unambiguous. Use exact option text, | separated texts for all correct multiple-select options, or numeric result. If unsupported return an empty string.',
+          { question: q.question, options: q.options, context, topic, format: actualFormat },
+          z.object({ valid: z.boolean(), reason: z.string(), answer: z.string() })
         );
-        if (solved.answer !== q.answer) {
+        requireAcademicVerdict(solved);
+        if (actualFormat === 'msq' ? solved.answer.split('|').map(x=>x.trim()).sort().join('|') !== q.answer.split('|').map(x=>x.trim()).sort().join('|') : actualFormat === 'numeric' ? !solved.answer.trim() || !Number.isFinite(Number(solved.answer)) || Math.abs(Number(solved.answer)-Number(q.answer))>1e-8*Math.max(1,Math.abs(Number(q.answer))) : solved.answer !== q.answer) {
           throw new ServiceError(502, 'Independent solution disagreed with the answer key.');
         }
       }
 
-      return { ...q, citations, format: actualFormat, level };
+      if (!q.options.length && actualFormat !== 'numeric') {
+        const review = await gemini('Independently evaluate the proposed question, reference answer and rubric. '+scopeInstruction(policy)+' '+semanticQuestionRules+' Check whether the reference answer is correct and the rubric is sufficient. Return {valid:boolean,reason:string}.', {topic,format:actualFormat,question:q.question,answer:q.answer,explanation:q.explanation,context}, z.object({valid:z.boolean(),reason:z.string()}));
+        requireAcademicVerdict(review);
+      }
+      return { ...q, citations, format: actualFormat, level, supplementary: policy === 'academic' };
+
     } catch (e) {
       if (e.status === 429 || e.status === 503) throw e;
       last = e;
@@ -437,7 +458,7 @@ export async function grade(q, answer) {
     return { score: Number(answer === q.answer), feedback: q.explanation };
   }
   if (q.format === 'numeric') {
-    const n = Number(answer);
+    const n = String(answer??'').trim() ? Number(answer) : NaN;
     const ok =
       Number.isFinite(n) &&
       Math.abs(n - Number(q.answer)) <= 1e-8 * Math.max(1, Math.abs(Number(q.answer)));

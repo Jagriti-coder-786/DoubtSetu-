@@ -297,6 +297,7 @@ function PracticeAssessments() {
                   <div className="tag">{quiz.question.format}</div>
                 </div>
                 <h2>{quiz.question.question}</h2>
+                {quiz.question.supplementary && <p className="tiny">Supplementary academic practice · syllabus scope</p>}
 
                 {quiz.question.options?.length ? (
                   quiz.question.format === 'msq' ? (

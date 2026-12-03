@@ -1,3 +1,4 @@
+import { chooseTopicChunks, validateDepth } from './academic-quality.js';
 // Pure, testable academic validation, scoring, and streaming preview helpers.
 export const normalize = (s) =>
   String(s ?? '')
@@ -12,7 +13,7 @@ export function topicSections(document, chunks, topicId) {
   if (!wanted.length) throw Error('Choose an indexed topic');
   return wanted.map((t) => {
     const end = topics.find((x) => x.page > t.page)?.page ?? Infinity;
-    const context = chunks.filter((c) => c.page >= t.page && c.page < end);
+    const context = chooseTopicChunks(chunks,t,end);
     return { id: String(t._id), name: t.name, context };
   });
 }
@@ -58,6 +59,7 @@ export function validateItems(kind, items, context, count) {
       throw Error('Empty or duplicate content');
     }
     seen.add(normalize(title));
+    validateDepth(kind, { ...i, title, body }, context);
 
     const result = {
       title,
@@ -139,6 +141,7 @@ export function publicExam(e, now = Date.now()) {
             format: q.format,
             options: q.options,
             marks: q.marks,
+            supplementary: Boolean(q.supplementary),
             ...(q.starterCode ? { starterCode: q.starterCode } : {}),
           }
     ),

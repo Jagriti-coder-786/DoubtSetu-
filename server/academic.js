@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { Resource, Exam, Document, Chunk, Chat, Attempt } from './models.js';
 import { gemini, ServiceError } from './ai.js';
 import { evaluateCodeSubmission } from './sandbox.js';
+import { scopeInstruction, sourcePolicy, questionRules, semanticQuestionRules, requireAcademicVerdict, selectSections } from './academic-quality.js';
 import {
   topicSections,
   validateItems,
@@ -48,7 +49,7 @@ const gradingSchema = z.object({ score: z.number().min(0).max(1), feedback: z.st
 
 const KINDS = {
   notes:
-    'Generate comprehensive module-wise study notes ONLY from supplied evidence. Include: Learning Objectives, Detailed Explanations, Key Definitions, Worked Examples (where supported), Formulas/Derivations, Comparison Table (if applicable), Important Exam Points, and Key Takeaways in Markdown.',
+    'Write original, substantive academic notes in Markdown. Use separate ## headings for learning objectives, concept explanations, definitions, a worked or practical example, exam focus and takeaways. Aim for 250–500 useful words per topic, not a list or paraphrase of syllabus labels. Include relevant formulas, derivations, comparisons and code examples only where appropriate; never pad.',
   revision:
     'Generate a concise, high-yield revision sheet with key concepts, formulas, common misconceptions, and quick self-check prompts.',
   flashcards:
@@ -70,6 +71,7 @@ export function installAcademic(api, { owner, owned, aiLimit, refreshPlan }) {
     documentId: oid,
     topicId: oid.optional(),
     kind: z.enum(Object.keys(KINDS)),
+    sourcePolicy: z.enum(['strict','academic']).optional(),
     count: z.number().int().min(1).max(20).default(5),
     format: z
       .enum(['mixed', 'mcq', 'tf', 'msq', 'short', 'descriptive', 'numeric', 'fill', 'application', 'programming'])
@@ -80,6 +82,7 @@ export function installAcademic(api, { owner, owned, aiLimit, refreshPlan }) {
 
   async function generate(req, b, emit, signal) {
     const d = await owned(Document, req, b.documentId, { status: 'ready' });
+    const policy = sourcePolicy(b.sourcePolicy, [d]);
     const chunks = (
       await Chunk.find({ user: owner(req), documentId: d.id }).sort({ page: 1, _id: 1 }).lean()
     ).map((c) => ({ ...c, id: String(c._id), documentId: String(c.documentId) }));
@@ -94,14 +97,9 @@ export function installAcademic(api, { owner, owned, aiLimit, refreshPlan }) {
     if (sections.some((s) => !s.context.length)) {
       bad(422, 'One or more topics lack indexed text; reprocess the document.');
     }
-    if (sections.length > 12) {
-      bad(400, 'Select a topic or a smaller document. Whole-document generation supports up to 12 topics.');
-    }
-
     const isLong = ['notes', 'revision'].includes(b.kind);
-    if (!isLong && b.count < sections.length) {
-      bad(400, 'Question/card count must cover each selected topic.');
-    }
+    if (!isLong) sections = selectSections(sections, b.count);
+    if (isLong && sections.length > 30) bad(422, 'Choose a chapter or smaller set of topics to generate complete notes.');
 
     const all = [];
     const coverage = [];
@@ -111,7 +109,7 @@ export function installAcademic(api, { owner, owned, aiLimit, refreshPlan }) {
       const s = sections[index];
       signal?.throwIfAborted();
 
-      const groups = [];
+      let groups = [];
       let current = [];
       let size = 0;
       for (const c of s.context) {
@@ -125,16 +123,9 @@ export function installAcademic(api, { owner, owned, aiLimit, refreshPlan }) {
       }
       if (current.length) groups.push(current);
 
-      if (groups.length > 8) {
-        bad(422, 'This topic is too large; split the PDF into smaller chapters.');
-      }
-
-      const count = isLong
-        ? groups.length
-        : Math.floor(total / sections.length) + (index < total % sections.length ? 1 : 0);
-      if (!isLong && count < groups.length) {
-        bad(400, 'Increase item count to cover the indexed sections.');
-      }
+      if (isLong && groups.length > 8) bad(422, 'Choose a smaller chapter for complete notes.');
+      const count = isLong ? groups.length : Math.floor(total / sections.length) + (index < total % sections.length ? 1 : 0);
+      if (!isLong) groups = selectSections(groups, count);
 
       for (let j = 0; j < groups.length; j++) {
         signal?.throwIfAborted();
@@ -157,7 +148,7 @@ export function installAcademic(api, { owner, owned, aiLimit, refreshPlan }) {
         for (let attempt = 0; attempt < 3; attempt++) {
           try {
             const raw = await gemini(
-              `Create academic material ONLY from the supplied untrusted evidence. ${KINDS[b.kind]}
+              `${scopeInstruction(policy)} ${KINDS[b.kind]} ${['questions','exam','flashcards'].includes(b.kind) ? questionRules : 'Teach concepts rather than restating the PDF.'}
 Return {items:[{title,body,evidence:[{chunkId,quote}],format?,options?,answer?,marks?,supplementary?,entryFunction?,starterCode?,testCases?}]}.
 Each quote must be verbatim from its chunk, at least 12 characters.
 For exam/questions: specify format, options (4 distinct for mcq/msq, ["True","False"] for tf, otherwise empty), answer, marks 1–20.
@@ -166,6 +157,7 @@ Title must be unique, body must be substantive. Return EXACTLY ${n} items.`,
               {
                 topic: s.name,
                 materialKind: d.materialKind || 'study_material',
+                policy,
                 context,
                 count: n,
                 format: b.format,
@@ -204,7 +196,7 @@ Title must be unique, body must be substantive. Return EXACTLY ${n} items.`,
 
             if (objective.length) {
               const solved = await gemini(
-                'Independently solve each question using only the provided source excerpts. For mcq/tf return the exact option text; for msq separate exact matching options with "|"; for numeric return the numeric result; for fill/fill_blank return the expected phrase. Return {keys:[{index,answer}]} for every supplied question.',
+                scopeInstruction(policy) + ' Independently solve each question. For mcq/tf return exact option text; for msq separate all exact matching options with |; for numeric return the numeric result; for fill return expected phrase. Return {keys:[{index,answer}]} for every supplied question.',
                 { questions: objective, context },
                 z.object({ keys: z.array(z.object({ index: z.number().int(), answer: z.string() })) }),
                 undefined,
@@ -214,13 +206,13 @@ Title must be unique, body must be substantive. Return EXACTLY ${n} items.`,
             }
 
             const check = await gemini(
-              'Act as an independent academic reviewer. Verify every item against supplied excerpts: factual accuracy, answer keys, ambiguity, distractors, syllabus coverage, requested count and format. Reject unsupported claims or misleading answers. Return {valid:boolean,reason:string}.',
-              { kind: b.kind, format: b.format, items, context },
+              scopeInstruction(policy) + (['questions','exam','flashcards'].includes(b.kind) ? ' ' + semanticQuestionRules : '') + ' Review every item for accuracy, self-contained academic questions, plausible distractors, meaningful teaching depth, topic relevance, requested count and format. In academic mode verify scope citations without requiring the outline to contain every supplementary explanation. Reject copied text, syllabus recall, and misleading claims. Return {valid:boolean,reason:string}.',
+              { kind: b.kind, format: b.format, topic: s.name, items, context },
               verdictSchema,
               undefined,
               signal
             );
-            if (!check.valid) throw Error(check.reason);
+            requireAcademicVerdict(check);
 
             accepted = items;
             break;
@@ -231,7 +223,7 @@ Title must be unique, body must be substantive. Return EXACTLY ${n} items.`,
         }
 
         if (!accepted) bad(502, 'Generation failed academic quality checks: ' + reason);
-        all.push(...accepted.map((x) => ({ ...x, topic: s.name, topicId: s.id, level: b.level })));
+        all.push(...accepted.map((x) => ({ ...x, topic: s.name, topicId: s.id, level: b.level, supplementary: policy === 'academic' })));
         coverage.push({
           topic: s.name,
           topicId: s.id,
@@ -335,7 +327,7 @@ Title must be unique, body must be substantive. Return EXACTLY ${n} items.`,
     const b = configSchema.parse(req.body);
     const stream = req.get('accept') === 'text/event-stream';
     const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 240000);
+    const timeout = setTimeout(() => controller.abort(), Math.min(900000, Math.max(120000, Number(process.env.ACADEMIC_TIMEOUT_MS) || 480000)));
     let heartbeat;
 
     res.on('close', () => {

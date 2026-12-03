@@ -13,13 +13,13 @@ const TOOLS = [
 
 const labelOf = (k) => TOOLS.find((t) => t[0] === k)?.[1] || 'Saved explanation';
 
-function Citations({ items }) {
+function Citations({ items, supplementary = false }) {
   if (!items?.length) return null;
   return (
     <div className="sources">
       {items.map((c, i) => (
         <Link key={i} className="tag" title={c.excerpt} to={`/reader/${c.documentId}?page=${c.page}`}>
-          ▤ Source · p. {c.page} ↗
+          ▤ {supplementary ? 'Scope reference' : 'Source'} · p. {c.page} ↗
         </Link>
       ))}
     </div>
@@ -45,6 +45,7 @@ function useData(path) {
 
 export function Generator({ document, kind, onResult, onBack }) {
   const [topic, setTopic] = useState(document.topics?.[0]?._id || '');
+  const [policy,setPolicy]=useState(document.materialKind==='syllabus'?'academic':'strict');
   const [count, setCount] = useState(5);
   const [format, setFormat] = useState('mixed');
   const [level, setLevel] = useState('medium');
@@ -68,6 +69,7 @@ export function Generator({ document, kind, onResult, onBack }) {
       const result = await streamAcademic(
         {
           documentId: document._id,
+          sourcePolicy: policy,
           ...(topic ? { topicId: topic } : {}),
           kind,
           count,
@@ -102,9 +104,10 @@ export function Generator({ document, kind, onResult, onBack }) {
         </Btn>
       </div>
       <p>{document.name}</p>
+      <label>Learning source policy<select value={policy} disabled={busy} onChange={e=>setPolicy(e.target.value)}><option value="academic">Academic learning · detailed explanations</option><option value="strict">Strict PDF only</option></select></label>
       {document.materialKind === 'syllabus' && (
         <div className="message">
-          This PDF was detected as a syllabus outline. Generated materials reflect only the topics and excerpts present.
+          This PDF is a syllabus outline. Academic learning teaches the listed concepts using clearly labeled supplementary knowledge; strict mode only uses the text present.
         </div>
       )}
 
@@ -352,7 +355,7 @@ function InteractiveMindMap({ resource }) {
             {activeNode.supplementary && <span className="tag">Supplementary explanation</span>}
           </div>
           <Markdown text={activeNode.body} />
-          <Citations items={activeNode.citations} />
+          <Citations items={activeNode.citations} supplementary={activeNode.supplementary} />
           <div style={{ marginTop: 10 }}>
             <Link
               className="btn primary"
@@ -374,7 +377,7 @@ function InteractiveMindMap({ resource }) {
                 <details key={i}>
                   <summary>{q.title}</summary>
                   <Markdown text={q.body} />
-                  <Citations items={q.citations} />
+                  <Citations items={q.citations} supplementary={q.supplementary} />
                 </details>
               ))}
           </details>
@@ -471,6 +474,7 @@ function ResourceView({ resource, onBack, onChange }) {
         {labelOf(resource.kind)}
       </div>
       <h2>{resource.title}</h2>
+      {resource.items?.some(i=>i.supplementary) && <p className="message">Supplementary academic material. Source links identify learning scope and do not independently verify every explanation.</p>}
       <div className="row no-print">
         <input aria-label="Resource title" value={title} onChange={(e) => setTitle(e.target.value)} />
         <Btn
@@ -509,11 +513,12 @@ function ResourceView({ resource, onBack, onChange }) {
                 <div className="eyebrow accent">{flip ? 'Answer' : 'Recall first'}</div>
                 <h2>{flip ? 'Answer' : card.title}</h2>
                 {flip && <Markdown text={card.body} />}
+                {card.supplementary && <small>Supplementary academic knowledge</small>}
                 <small>Tap to {flip ? 'show question' : 'reveal answer'}</small>
               </button>
               {flip && (
                 <>
-                  <Citations items={card.citations} />
+                  <Citations items={card.citations} supplementary={card.supplementary} />
                   <div className="row">
                     {['missed', 'difficult', 'known'].map((r) => (
                       <Btn key={r} disabled={busy} onClick={() => rate(r)}>
@@ -625,7 +630,7 @@ function ResourceView({ resource, onBack, onChange }) {
                 ) : (
                   <Markdown text={q.body} />
                 )}
-                <Citations items={q.citations} />
+                <Citations items={q.citations} supplementary={q.supplementary} />
               </article>
             ))
           )}
@@ -912,7 +917,7 @@ export function ExamWorkspace() {
               <p>Your answer: {exam.answers?.[i] || 'Not answered'}</p>
               <p>Expected: {q.answer}</p>
               <Markdown text={q.result.feedback} />
-              <Citations items={q.citations} />
+              <Citations items={q.citations} supplementary={q.supplementary} />
             </details>
           ))}
           <Link className="btn primary" to="/memory">
@@ -943,6 +948,7 @@ export function ExamWorkspace() {
               Question {index + 1} · {currentQ.marks} marks · {currentQ.format}
             </div>
             <h3>{currentQ.title}</h3>
+            {currentQ.supplementary && <small>Supplementary academic practice</small>}
             {currentQ.options?.length ? (
               currentQ.format === 'msq' ? (
                 currentQ.options.map((o) => {

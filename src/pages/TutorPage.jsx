@@ -20,6 +20,10 @@ import {
 export function TutorPage() {
   const { user } = useApp();
   const docs = useLoad('/documents');
+  const resources = useLoad('/resources');
+  const [resourceIds,setResourceIds]=useState([]);
+  const [policy,setPolicy]=useState('auto');
+  const [topicId,setTopicId]=useState('');
   const history = useLoad('/chats');
   const saved = useLoad('/saved-explanations');
   const [params, setParams] = useSearchParams();
@@ -51,6 +55,7 @@ export function TutorPage() {
         setChatId(id);
         setMessages(c.messages);
         setSources(c.sources);
+        setResourceIds(c.resourceIds||[]);setPolicy(c.sourcePolicy||"auto");setTopicId("");
       });
     }
   }, [params.get('chat')]);
@@ -66,7 +71,7 @@ export function TutorPage() {
       setDraft('');
       try {
         const r = await streamTutor(
-          { question: text, sources, mode, ...(chatId ? { chatId } : {}) },
+          { question: text, sources, mode, ...(sources.length===1&&(ready.find(d=>d._id===sources[0])?.topics||[]).some(t=>t._id===topicId)?{topicId}:{}), resourceIds:resourceIds.filter(id=>(resources.data||[]).some(r=>r._id===id&&sources.includes(String(r.documentId)))), ...(policy==='auto'?{}:{sourcePolicy:policy}), ...(chatId ? { chatId } : {}) },
           (p) => {
             a.setProgress(
               p.phase === 'retrieved'
@@ -102,6 +107,7 @@ export function TutorPage() {
             setChatId('');
             setMessages([]);
             setParams({});
+            setResourceIds([]);
             setQuestion('');
           }}
         >
@@ -134,6 +140,9 @@ export function TutorPage() {
           <>
             <section className="panel">
               <h3>Study sources</h3>
+              {sources.length===1 && <label>Topic (optional)<select value={topicId} onChange={e=>setTopicId(e.target.value)}><option value="">Entire PDF</option>{(ready.find(d=>d._id===sources[0])?.topics||[]).map(t=><option key={t._id} value={t._id}>{t.name}</option>)}</select></label>}
+              <label>Evidence policy<select value={policy} onChange={e=>setPolicy(e.target.value)}><option value="auto">Automatic (teach syllabus topics)</option><option value="academic">Academic learning · supplementary</option><option value="strict">Strict PDF only</option></select></label>
+              <details><summary>Saved study resources (academic mode)</summary>{(resources.data||[]).filter(r=>sources.includes(String(r.documentId))).map(r=><label className="checklabel" key={r._id}><input type="checkbox" checked={resourceIds.includes(r._id)} onChange={e=>{setPolicy('academic');setResourceIds(ids=>e.target.checked?[...ids,r._id]:ids.filter(id=>id!==r._id))}}/>{r.title}</label>)}</details>
               <div className="row">
                 {ready.map((d) => (
                   <label className="checklabel" key={d._id}>

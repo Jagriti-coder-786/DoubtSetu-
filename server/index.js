@@ -43,6 +43,7 @@ import { mastery, makePlan, retrieve, chunksFromPages, nextDifficulty } from './
 import { ocrPdfPages } from './ocr.js';
 import { installAcademic } from './academic.js';
 import { partialField } from './academic-core.js';
+import { sourcePolicy, contextualQuery, chooseTopicChunks, publicTutorResponse, publicChat, gradeRecall } from './academic-quality.js';
 
 const app = express();
 const prod = process.env.NODE_ENV === 'production';
@@ -854,7 +855,7 @@ api.get('/chats', async (req, res) => {
 });
 
 api.get('/chats/:id', async (req, res) => {
-  res.json(await owned(Chat, req));
+  res.json(publicChat(await owned(Chat, req)));
 });
 
 api.patch('/chats/:id', async (req, res) => {
@@ -862,7 +863,7 @@ api.patch('/chats/:id', async (req, res) => {
   const b = parse(z.object({ title: str(120) }), req.body);
   c.title = b.title;
   await c.save();
-  res.json(c);
+  res.json(publicChat(c));
 });
 
 api.delete('/chats/:id', async (req, res) => {
@@ -906,6 +907,8 @@ api.post('/tutor', aiLimit, async (req, res) => {
     z.object({
       question: str(4000),
       sources: z.array(oid).min(1).max(8),
+      resourceIds: z.array(oid).max(8).optional().default([]),
+      sourcePolicy: z.enum(['strict','academic']).optional(),
       chatId: oid.optional(),
       page: z.number().int().positive().optional(),
       selection: str(1200).optional(),
@@ -918,12 +921,19 @@ api.post('/tutor', aiLimit, async (req, res) => {
   let chat = b.chatId ? await owned(Chat, req, b.chatId) : null;
   if (chat && chat.messages.length >= 80) fail(400, 'Start a new session to continue.');
 
-  const ctx = await context(req, b.sources, b.question, b.page, b.selection, b.topicId);
+  const selected = await Document.find({_id:{$in:b.sources},user:owner(req),status:'ready'});
+  if(selected.length !== new Set(b.sources).size) fail(400,'Select indexed documents you own');
+  const policy = sourcePolicy(b.sourcePolicy, selected);
+  const resources = await Resource.find({_id:{$in:b.resourceIds},user:owner(req),documentId:{$in:b.sources}}).lean();
+  if(resources.length !== new Set(b.resourceIds).size) fail(400,'Choose saved resources belonging to the selected PDFs');
+  const resourceContext = policy === 'academic' ? resources.map(r=>({title:r.title, items:(r.items||[]).slice(0,12).map(i=>({title:i.title,body:String(i.body||'').slice(0,1500)}))})) : [];
+  const query = contextualQuery(b.question,chat?.messages||[]);
+  const ctx = await context(req, b.sources, query, b.page, b.selection, b.topicId);
   const stream = req.get('accept') === 'text/event-stream';
   const abortController = new AbortController();
 
   if (stream) {
-    req.on('close', () => abortController.abort());
+    res.on('close', () => { if(!res.writableEnded) abortController.abort(); });
     res.set({
       'Content-Type': 'text/event-stream',
       'Cache-Control': 'no-cache, no-transform',
@@ -939,11 +949,14 @@ api.post('/tutor', aiLimit, async (req, res) => {
   };
 
   if (stream) emit('progress', { phase: 'retrieved', chunks: ctx.length });
+  const heartbeat = stream ? setInterval(()=>{if(!res.destroyed&&!res.writableEnded)res.write(': keepalive\n\n');},10000) : null;
 
   try {
     const response = await tutor({
       question: b.question,
       context: ctx,
+      policy,
+      resourceContext,
       history: (chat?.messages || []).slice(-8).map((m) => ({ role: m.role, text: m.text })),
       mode: b.mode || req.user.preferences.mode,
       language: req.user.preferences.language,
@@ -962,7 +975,13 @@ api.post('/tutor', aiLimit, async (req, res) => {
     });
 
     if (!chat) chat = new Chat({ user: owner(req), title: b.question.slice(0, 100), sources: b.sources });
+    if(response.practiceQuestion) {
+      const doc = selected.length===1 ? selected[0] : null;
+      const topic = doc && (b.topicId ? doc.topics.id(b.topicId) : doc.topics.length===1 ? doc.topics[0] : null);
+      response.practiceQuestion = {...response.practiceQuestion,id:randomBytes(16).toString('hex'),documentId:doc?.id||null,topicId:topic?.id||null};
+    }
     chat.sources = [...new Set([...chat.sources.map(String), ...b.sources])];
+    chat.resourceIds=b.resourceIds; chat.sourcePolicy=policy;
     const turn = [
       { role: 'user', text: b.question, at: new Date() },
       {
@@ -979,14 +998,14 @@ api.post('/tutor', aiLimit, async (req, res) => {
     } else {
       const updated = await Chat.findOneAndUpdate(
         { _id: chat.id, user: owner(req), __v: chat.__v },
-        { $push: { messages: { $each: turn } }, $addToSet: { sources: { $each: b.sources } }, $inc: { __v: 1 } },
+        { $push: { messages: { $each: turn } }, $addToSet: { sources: { $each: b.sources } }, $set:{resourceIds:b.resourceIds,sourcePolicy:policy}, $inc: { __v: 1 } },
         { new: true }
       );
       if (!updated) fail(409, 'Conversation changed during generation. Reopen and retry.');
       chat = updated;
     }
 
-    const result = { chatId: chat.id, response };
+    const result = { chatId: chat.id, response: publicTutorResponse(response) };
     if (stream) {
       emit('result', result);
       res.end();
@@ -995,45 +1014,32 @@ api.post('/tutor', aiLimit, async (req, res) => {
     }
   } catch (e) {
     if (!stream) throw e;
-    if (!abortController.signal.aborted) {
-      emit('error', { error: e instanceof ServiceError ? e.message : 'Could not complete the AI request.' });
+    if (!res.destroyed && !res.writableEnded) {
+      emit('error', { error: abortController.signal.aborted ? 'Generation stopped.' : e instanceof ServiceError ? e.message : 'Could not complete the AI request.' });
       res.end();
     }
-  }
+  } finally { if(heartbeat)clearInterval(heartbeat); }
 });
 
 // Embedded active recall check inside AI Tutor
-api.post('/tutor/practice', async (req, res) => {
-  const b = parse(
-    z.object({
-      documentId: oid,
-      topicId: oid.optional(),
-      correct: z.boolean(),
-      key: str(120),
-    }),
-    req.body
-  );
-  const d = await owned(Document, req, b.documentId, { status: 'ready' });
-  const topicId = b.topicId && d.topics.id(b.topicId) ? b.topicId : d.topics[0]?._id;
-  if (!topicId) return res.json({ recorded: false });
-
-  await Attempt.updateOne(
-    { attemptKey: `tutor:${owner(req)}:${b.key}` },
-    {
-      $setOnInsert: {
-        user: owner(req),
-        documentId: d._id,
-        topicId,
-        score: b.correct ? 1 : 0,
-        difficulty: 2,
-        hints: 0,
-        at: new Date(),
-        origin: 'tutor',
-      },
-    },
-    { upsert: true }
-  );
-  res.json({ recorded: true });
+api.post('/tutor/practice', async (req,res)=>{
+  const b=parse(z.object({chatId:oid,practiceId:z.string().regex(/^[a-f0-9]{32}$/),answer:str(300)}),req.body);
+  const chat=await owned(Chat,req,b.chatId);
+  const practice=chat.messages.find(m=>m.role==='assistant'&&m.response?.practiceQuestion?.id===b.practiceId)?.response.practiceQuestion;
+  if(!practice)fail(404,'Recall question not found. Generate a fresh explanation.');
+  let result;try{result=gradeRecall(practice,b.answer)}catch{fail(400,'Invalid recall answer')}
+  let recorded=false;
+  if(practice.documentId&&practice.topicId){
+    const d=await Document.findOne({_id:practice.documentId,user:owner(req),status:'ready'});
+    if(d?.topics.id(practice.topicId)){
+      const key=`tutor:${owner(req)}:${b.practiceId}`;
+      try { await Attempt.updateOne({attemptKey:key,user:owner(req)},{$setOnInsert:{user:owner(req),documentId:d._id,topicId:practice.topicId,score:result.correct?1:0,difficulty:2,hints:0,at:new Date(),origin:'tutor'}},{upsert:true}); } catch(e) { if(e.code!==11000)throw e; }
+      const stored=await Attempt.findOne({attemptKey:key,user:owner(req)});
+      if(!stored)fail(409,'Could not record recall. Retry.');
+      result.correct=stored.score===1;recorded=true;
+    }
+  }
+  res.json({...result,recorded});
 });
 
 // Adaptive Assessments
@@ -1041,14 +1047,14 @@ async function questionFor(req, q) {
   const d = await owned(Document, req, String(q.documentId), { status: 'ready' });
   const topic = q.topicId ? d.topics.id(q.topicId) : null;
   if (q.topicId && !topic) fail(404, 'Topic not found');
-  const ctx = await context(req, [d.id], topic?.name || q.topic || d.name);
+  const ctx = await context(req, [d.id], topic?.name || q.topic || d.name, undefined, undefined, topic?.id);
   const item = await generateQuestion(
     ctx,
     topic?.name || q.topic,
     q.level,
     q.format,
     q.questions.map((x) => x.question),
-    req.user.preferences.language
+    req.user.preferences.language, sourcePolicy(undefined,[d])
   );
   if (q.questions.some((x) => x.question.trim().toLowerCase() === item.question.trim().toLowerCase())) {
     fail(502, 'Gemini repeated a question. Retry generation.');
@@ -1078,6 +1084,7 @@ const publicQuiz = (q) => {
           language: pending.language || '',
           starterCode: pending.starterCode || '',
           hintsUsed: pending.hintsUsed || 0,
+          supplementary: Boolean(pending.supplementary),
           hintRevealed: pending.hintsUsed > 0 ? pending.hint : '',
         }
       : null,

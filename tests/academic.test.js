@@ -17,7 +17,7 @@ const ctx = [
   { id: 'b', documentId: 'd', page: 2, text: 'Atomicity means all operations succeed or none take effect.' },
 ];
 const item = {
-  title: 'What reduces redundancy?',
+  title: 'Which database design technique reduces redundant data?',
   body: 'Normalization reduces redundancy.',
   evidence: [{ chunkId: 'a', quote: 'Normalization reduces redundancy' }],
   format: 'mcq',
@@ -64,7 +64,7 @@ test('exact generated count enforced', () => {
 
 test('duplicate stems rejected across case and whitespace', () => {
   assert.throws(() =>
-    validateItems('questions', [item, { ...item, title: ' WHAT reduces  redundancy? ' }], ctx, 2)
+    validateItems('questions', [item, { ...item, title: ' WHICH DATABASE DESIGN TECHNIQUE reduces redundant data? ' }], ctx, 2)
   );
 });
 
@@ -86,7 +86,7 @@ test('invalid true false labels and numerical keys rejected', () => {
 });
 
 test('non-question content omits answer keys', () => {
-  const x = validateItems('notes', [item], ctx, 1)[0];
+  const x = validateItems('notes', [{...item, body: "## Definition and purpose\nDatabase normalization organizes relational data to reduce needless duplication and prevent anomalies. The design process examines functional dependencies between attributes and chooses relations that express distinct facts. A normalized design helps keep data changes consistent.\n## Functional dependencies\nA functional dependency means one set of attributes determines another. Candidate keys uniquely identify records. Second normal form requires non-prime attributes to depend on the whole candidate key, not only part of a composite key. Third normal form places additional restrictions on dependencies involving non-key determinants.\n## Worked example\nSuppose an enrollment table contains student ID, course ID, course title and grade. The course title depends on course ID alone, so storing it in every enrollment repeats the same fact. Separating course information from enrollments lets a title change once while the enrollment table retains the grade for each student and course pair."}], ctx, 1)[0];
   assert.equal(x.title, item.title);
   assert.ok(!('answer' in x));
 });

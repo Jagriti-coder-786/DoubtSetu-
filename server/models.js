@@ -158,6 +158,8 @@ export const Chat = mongoose.model(
         },
       ],
       sources: [O],
+      resourceIds: {type:[O],default:[]},
+      sourcePolicy:{type:String,enum:['academic','strict']},
     },
     options
   )

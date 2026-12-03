@@ -436,6 +436,9 @@ export function RichResponse({ response, mode = 'guided', question = '', chatId 
   const [saved, setSaved] = useState(false);
   const [practiceChoice, setPracticeChoice] = useState('');
   const [practiceDone, setPracticeDone] = useState(false);
+  const [practiceResult,setPracticeResult]=useState(null);
+  const [practiceError,setPracticeError]=useState('');
+  const [practiceBusy,setPracticeBusy]=useState(false);
   const r = response;
 
   async function saveExplanation() {
@@ -455,16 +458,10 @@ export function RichResponse({ response, mode = 'guided', question = '', chatId 
   }
 
   async function submitPractice() {
-    if (!r.practiceQuestion || !practiceChoice) return;
-    setPracticeDone(true);
-    const docId = sources?.[0] || r.citations?.[0]?.documentId;
-    if (docId) {
-      post('/tutor/practice', {
-        documentId: docId,
-        correct: practiceChoice === r.practiceQuestion.answer,
-        key: `${chatId || 'reader'}:${r.practiceQuestion.question.slice(0, 50)}`,
-      }).catch(() => {});
-    }
+    if (!r.practiceQuestion?.id || !practiceChoice || !chatId || practiceBusy) return;
+    setPracticeBusy(true);setPracticeError('');
+    try{const result=await post('/tutor/practice',{chatId,practiceId:r.practiceQuestion.id,answer:practiceChoice});setPracticeResult(result);setPracticeDone(true)}
+    catch(e){setPracticeError(e.message||'Recall evaluation failed. Try again.')}finally{setPracticeBusy(false)}
   }
 
   return (
@@ -473,7 +470,7 @@ export function RichResponse({ response, mode = 'guided', question = '', chatId 
         <div className="row">
           <span className="mark">d.</span>
           <b>DoubtSetu</b>
-          <span className="tag">{r.supported ? 'Source-grounded' : 'Insufficient evidence'}</span>
+          <span className="tag">{r.supported ? r.supplementary ? 'Academic explanation · supplementary' : 'Source-grounded' : 'Insufficient evidence'}</span>
         </div>
         {r.supported && (
           <Btn onClick={saveExplanation} disabled={saved} aria-label="Save explanation">
@@ -577,15 +574,16 @@ export function RichResponse({ response, mode = 'guided', question = '', chatId 
         </div>
       )}
 
-      {r.supported && stage === 2 && r.practiceQuestion && (
+      {r.supported && stage === 2 && r.practiceQuestion?.id && chatId && (
         <div className="practice-box">
           <div className="eyebrow accent">Quick active recall</div>
+          {practiceError && <p role="alert">{practiceError}</p>}
           <p style={{ color: 'var(--ink)', fontWeight: 700 }}>{r.practiceQuestion.question}</p>
           {r.practiceQuestion.options.map((opt, idx) => (
             <button
               key={idx}
               type="button"
-              disabled={practiceDone}
+              disabled={practiceDone || practiceBusy}
               className={`choice ${practiceChoice === opt ? 'selected' : ''}`}
               onClick={() => setPracticeChoice(opt)}
             >
@@ -593,17 +591,15 @@ export function RichResponse({ response, mode = 'guided', question = '', chatId 
             </button>
           ))}
           {!practiceDone ? (
-            <Btn primary disabled={!practiceChoice} onClick={submitPractice}>
+            <Btn primary disabled={!practiceChoice || practiceBusy} onClick={submitPractice}>
               Check recall
             </Btn>
           ) : (
-            <div className={`message ${practiceChoice === r.practiceQuestion.answer ? 'success' : ''}`}>
+            <div className={`message ${practiceResult?.correct ? 'success' : ''}`}>
               <b>
-                {practiceChoice === r.practiceQuestion.answer
-                  ? 'Correct!'
-                  : `Answer: ${r.practiceQuestion.answer}`}
+                {practiceResult?.correct ? 'Correct!' : `Answer: ${practiceResult?.answer}`}
               </b>
-              <p>{r.practiceQuestion.explanation}</p>
+              <p>{practiceResult?.explanation}</p><small>{practiceResult?.recorded ? 'Verified learning evidence recorded' : 'Practice only · topic not verified'}</small>
             </div>
           )}
         </div>
@@ -617,7 +613,7 @@ export function RichResponse({ response, mode = 'guided', question = '', chatId 
             title={c.excerpt}
             to={`/reader/${c.documentId}?page=${c.page}`}
           >
-            ▤ Source · p. {c.page} ↗
+            ▤ {r.supplementary ? 'Syllabus scope' : 'Source'} · p. {c.page} ↗
           </Link>
         ))}
       </div>
