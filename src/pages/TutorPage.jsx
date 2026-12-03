@@ -1,0 +1,315 @@
+import React, { useEffect, useRef, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
+import { RefreshCw, Send, Square } from 'lucide-react';
+import { api, del, patch, streamTutor } from '../api';
+import { useApp } from '../context/AppContext.jsx';
+import {
+  Btn,
+  Empty,
+  Feedback,
+  Head,
+  Load,
+  Modal,
+  Orbit,
+  RichResponse,
+  useAction,
+  useLoad,
+} from '../components/UiPrimitives.jsx';
+
+export function TutorPage() {
+  const { user } = useApp();
+  const docs = useLoad('/documents');
+  const history = useLoad('/chats');
+  const saved = useLoad('/saved-explanations');
+  const [params, setParams] = useSearchParams();
+
+  const [chatId, setChatId] = useState(params.get('chat') || '');
+  const [messages, setMessages] = useState([]);
+  const [sources, setSources] = useState(params.get('doc') ? [params.get('doc')] : []);
+  const [question, setQuestion] = useState(
+    params.get('topic') ? `Help me understand ${params.get('topic')}.` : ''
+  );
+  const [lastQuestion, setLastQuestion] = useState('');
+  const [mode, setMode] = useState(user.preferences.mode);
+  const [showHistory, setShowHistory] = useState(false);
+  const [showSaved, setShowSaved] = useState(false);
+  const [renameId, setRenameId] = useState('');
+  const [renameTitle, setRenameTitle] = useState('');
+
+  const abortRef = useRef(null);
+  const a = useAction();
+
+  const ready = (docs.data || []).filter((d) => d.status === 'ready');
+
+  useEffect(() => {
+    const id = params.get('chat');
+    if (id) {
+      a.run(async () => {
+        const c = await api(`/chats/${id}`);
+        setChatId(id);
+        setMessages(c.messages);
+        setSources(c.sources);
+      });
+    }
+  }, [params.get('chat')]);
+
+  const ask = (qText) => {
+    const text = (qText ?? question).trim();
+    if (!text || !sources.length) return;
+    setLastQuestion(text);
+    const ctrl = new AbortController();
+    abortRef.current = ctrl;
+
+    a.run(async () => {
+      const r = await streamTutor(
+        { question: text, sources, mode, ...(chatId ? { chatId } : {}) },
+        (p) =>
+          a.setProgress(
+            p.phase === 'retrieved'
+              ? `${p.chunks} source chunks retrieved…`
+              : `Receiving AI response · ${p.characters} characters`
+          ),
+        ctrl.signal
+      );
+      setChatId(r.chatId);
+      setMessages((m) => [...m, { role: 'user', text }, { role: 'assistant', response: r.response, mode }]);
+      if (!qText) setQuestion('');
+      await history.refresh();
+    });
+  };
+
+  return (
+    <>
+      <Head
+        eyebrow="Your personal study companion"
+        title="Curiosity starts here."
+        description="Understand the concept. Don't just memorize the answer."
+      />
+
+      <div className="row">
+        <Btn
+          primary
+          onClick={() => {
+            setChatId('');
+            setMessages([]);
+            setParams({});
+            setQuestion('');
+          }}
+        >
+          ＋ New session
+        </Btn>
+        <Btn onClick={() => setShowHistory(true)}>History &amp; sources</Btn>
+        <Btn onClick={() => { saved.refresh(); setShowSaved(true); }}>
+          Saved explanations ({saved.data?.length || 0})
+        </Btn>
+      </div>
+
+      <Feedback a={a} />
+      {a.error && lastQuestion && !a.busy && (
+        <div className="row" style={{ marginBottom: 10 }}>
+          <Btn onClick={() => ask(lastQuestion)}>
+            <RefreshCw size={15} /> Retry last question
+          </Btn>
+        </div>
+      )}
+
+      <Load r={docs}>
+        {!ready.length ? (
+          <Empty
+            title="Choose your learning sources."
+            text="Upload and index a PDF to start source-grounded tutoring."
+            link="/library"
+            label="Open Study Library"
+          />
+        ) : (
+          <>
+            <section className="panel">
+              <h3>Study sources</h3>
+              <div className="row">
+                {ready.map((d) => (
+                  <label className="checklabel" key={d._id}>
+                    <input
+                      type="checkbox"
+                      checked={sources.includes(d._id)}
+                      onChange={(e) =>
+                        setSources((s) =>
+                          e.target.checked ? [...s, d._id] : s.filter((x) => x !== d._id)
+                        )
+                      }
+                    />
+                    {d.name}
+                  </label>
+                ))}
+              </div>
+            </section>
+
+            <div className="chat">
+              {!messages.length && (
+                <div className="empty">
+                  <Orbit />
+                  <h2>What are we learning today?</h2>
+                  <p>Select your sources, then ask a question ({user.preferences.language}).</p>
+                </div>
+              )}
+
+              {messages.map((m, i) =>
+                m.role === 'user' ? (
+                  <div className="bubble" key={i}>
+                    {m.text}
+                  </div>
+                ) : (
+                  <RichResponse
+                    key={i}
+                    response={m.response}
+                    mode={m.mode || mode}
+                    question={messages[i - 1]?.text || ''}
+                    chatId={chatId}
+                    sources={sources}
+                  />
+                )
+              )}
+            </div>
+
+            <div className="panel composer">
+              <textarea
+                aria-label="Question"
+                placeholder="What would you like to understand?"
+                value={question}
+                onChange={(e) => setQuestion(e.target.value)}
+                onKeyDown={(e) => {
+                  if (
+                    e.key === 'Enter' &&
+                    !e.shiftKey &&
+                    !e.nativeEvent.isComposing &&
+                    question.trim() &&
+                    sources.length &&
+                    !a.busy
+                  ) {
+                    e.preventDefault();
+                    ask();
+                  }
+                }}
+              />
+              <div className="between">
+                <select value={mode} onChange={(e) => setMode(e.target.value)}>
+                  <option value="guided">Socratic learning</option>
+                  <option value="direct">Direct explanation</option>
+                </select>
+                <div className="row">
+                  {a.busy ? (
+                    <Btn onClick={() => abortRef.current?.abort()}>
+                      <Square size={14} /> Stop generation
+                    </Btn>
+                  ) : (
+                    <Btn
+                      red
+                      disabled={!question.trim() || !sources.length}
+                      onClick={() => ask()}
+                    >
+                      Ask <Send size={16} />
+                    </Btn>
+                  )}
+                </div>
+              </div>
+            </div>
+          </>
+        )}
+      </Load>
+
+      {showHistory && (
+        <Modal title="Learning history" onClose={() => setShowHistory(false)}>
+          <Load r={history}>
+            {(history.data || []).map((c) => (
+              <div className="listrow" key={c._id}>
+                {renameId === c._id ? (
+                  <div className="row grow">
+                    <input
+                      value={renameTitle}
+                      onChange={(e) => setRenameTitle(e.target.value)}
+                      aria-label="Conversation title"
+                    />
+                    <Btn
+                      primary
+                      onClick={() =>
+                        a.run(async () => {
+                          await patch(`/chats/${c._id}`, { title: renameTitle });
+                          setRenameId('');
+                          await history.refresh();
+                        })
+                      }
+                    >
+                      Save
+                    </Btn>
+                  </div>
+                ) : (
+                  <button
+                    className="textbtn grow"
+                    onClick={() => {
+                      setParams({ chat: c._id });
+                      setShowHistory(false);
+                    }}
+                  >
+                    {c.title}
+                  </button>
+                )}
+
+                <div className="row">
+                  <Btn
+                    onClick={() => {
+                      setRenameId(c._id);
+                      setRenameTitle(c.title);
+                    }}
+                  >
+                    Rename
+                  </Btn>
+                  <Btn
+                    onClick={() =>
+                      a.run(async () => {
+                        await del(`/chats/${c._id}`);
+                        if (chatId === c._id) {
+                          setMessages([]);
+                          setChatId('');
+                          setParams({});
+                        }
+                        await history.refresh();
+                      })
+                    }
+                  >
+                    Delete
+                  </Btn>
+                </div>
+              </div>
+            ))}
+            {!history.data?.length && <p>No conversations yet.</p>}
+          </Load>
+        </Modal>
+      )}
+
+      {showSaved && (
+        <Modal title="Saved explanations" onClose={() => setShowSaved(false)}>
+          <Load r={saved}>
+            {(saved.data || []).map((item) => (
+              <div className="panel" key={item._id}>
+                <div className="between">
+                  <b>{item.title}</b>
+                  <Btn
+                    onClick={() =>
+                      a.run(async () => {
+                        await del(`/saved-explanations/${item._id}`);
+                        await saved.refresh();
+                      })
+                    }
+                  >
+                    Remove
+                  </Btn>
+                </div>
+                <p>{item.response?.answer || item.response?.explanation}</p>
+              </div>
+            ))}
+            {!saved.data?.length && <p>No saved explanations yet.</p>}
+          </Load>
+        </Modal>
+      )}
+    </>
+  );
+}
