@@ -16,11 +16,14 @@ import {
   useAction,
   useLoad,
 } from '../components/UiPrimitives.jsx';
+import { ExamWorkspace } from '../components/AcademicTools.jsx';
 
 const FORMAT_OPTIONS = [
   ['mcq', 'Multiple choice'],
   ['tf', 'True / False'],
+  ['msq', 'Multiple select'],
   ['fill_blank', 'Fill in the blank'],
+  ['numeric', 'Numerical'],
   ['short', 'Short answer'],
   ['descriptive', 'Descriptive'],
   ['application', 'Application-based'],
@@ -29,6 +32,23 @@ const FORMAT_OPTIONS = [
 ];
 
 export function AssessmentsPage() {
+  const [mode, setMode] = useState('practice');
+  return (
+    <>
+      <div className="segments">
+        <button className={mode === 'practice' ? 'selected' : ''} onClick={() => setMode('practice')}>
+          Practice sessions
+        </button>
+        <button className={mode === 'exam' ? 'selected' : ''} onClick={() => setMode('exam')}>
+          Mock examinations
+        </button>
+      </div>
+      {mode === 'practice' ? <PracticeAssessments /> : <ExamWorkspace />}
+    </>
+  );
+}
+
+function PracticeAssessments() {
   const { user } = useApp();
   const r = useLoad('/documents');
   const hist = useLoad('/quizzes');
@@ -279,15 +299,38 @@ export function AssessmentsPage() {
                 <h2>{quiz.question.question}</h2>
 
                 {quiz.question.options?.length ? (
-                  quiz.question.options.map((o, i) => (
-                    <button
-                      key={i}
-                      className={`choice ${answer === o ? 'selected' : ''}`}
-                      onClick={() => setAnswer(o)}
-                    >
-                      {String.fromCharCode(65 + i)}. {o}
-                    </button>
-                  ))
+                  quiz.question.format === 'msq' ? (
+                    quiz.question.options.map((o, i) => {
+                      const chosen = String(answer || '').split('|').map((x) => x.trim()).includes(o);
+                      return (
+                        <button
+                          key={i}
+                          className={`choice ${chosen ? 'selected' : ''}`}
+                          onClick={() => {
+                            const parts = new Set(
+                              String(answer || '').split('|').map((x) => x.trim()).filter(Boolean)
+                            );
+                            if (parts.has(o)) parts.delete(o);
+                            else parts.add(o);
+                            setAnswer([...parts].join('|'));
+                          }}
+                        >
+                          {chosen ? '☑ ' : '☐ '}
+                          {String.fromCharCode(65 + i)}. {o}
+                        </button>
+                      );
+                    })
+                  ) : (
+                    quiz.question.options.map((o, i) => (
+                      <button
+                        key={i}
+                        className={`choice ${answer === o ? 'selected' : ''}`}
+                        onClick={() => setAnswer(o)}
+                      >
+                        {String.fromCharCode(65 + i)}. {o}
+                      </button>
+                    ))
+                  )
                 ) : quiz.question.format === 'programming' ? (
                   <textarea
                     className="code-editor"

@@ -86,6 +86,7 @@ export const Document = mongoose.model(
       size: Number,
       pages: Number,
       ocrApplied: { type: Boolean, default: false },
+      materialKind: { type: String, enum: ['study_material', 'syllabus'], default: 'study_material' },
       status: {
         type: String,
         enum: ['uploaded', 'extracting', 'analyzing', 'indexing', 'ready', 'failed'],
@@ -121,6 +122,7 @@ export const Chunk = mongoose.model(
       page: Number,
       text: String,
       embedding: { type: [Number], default: [] },
+      embeddingModel: { type: String, default: '' },
     },
     options
   )
@@ -243,3 +245,43 @@ export const Plan = mongoose.model(
   )
 );
 Plan.schema.index({ user: 1 }, { unique: true, partialFilterExpression: { user: { $type: 'objectId' } } });
+
+export const Resource = mongoose.model(
+  'Resource',
+  new Schema(
+    {
+      user: owner,
+      documentId: { type: O, index: true },
+      kind: {
+        type: String,
+        enum: ['notes', 'flashcards', 'mindmap', 'questions', 'explanation', 'revision'],
+        required: true,
+      },
+      title: String,
+      items: [Schema.Types.Mixed],
+      coverage: [Schema.Types.Mixed],
+      reviews: { type: Schema.Types.Mixed, default: {} },
+      sourceChat: O,
+    },
+    options
+  )
+);
+
+export const Exam = mongoose.model(
+  'Exam',
+  new Schema(
+    {
+      user: owner,
+      documentId: O,
+      title: String,
+      items: [Schema.Types.Mixed],
+      answers: { type: Schema.Types.Mixed, default: {} },
+      marked: [Number],
+      results: [Schema.Types.Mixed],
+      deadline: Date,
+      status: { type: String, enum: ['active', 'grading', 'complete'], default: 'active' },
+      gradingAt: Date,
+    },
+    options
+  )
+);

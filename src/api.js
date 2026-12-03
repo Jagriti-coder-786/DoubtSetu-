@@ -28,8 +28,8 @@ export const patch = (p, body) => api(p, { method: 'PATCH', body });
 export const del = (p, body) => api(p, { method: 'DELETE', body });
 
 // Actual upstream SSE streaming with AbortSignal support for stopping generation.
-export async function streamTutor(body, onProgress, signal = undefined, retry = true) {
-  const res = await fetch('/api/tutor', {
+export async function streamTutor(body, onProgress, signal = undefined, retry = true, path = '/tutor') {
+  const res = await fetch('/api' + path, {
     method: 'POST',
     credentials: 'same-origin',
     signal,
@@ -42,7 +42,7 @@ export async function streamTutor(body, onProgress, signal = undefined, retry = 
       () => (refreshing = null)
     );
     await refreshing;
-    return streamTutor(body, onProgress, signal, false);
+    return streamTutor(body, onProgress, signal, false, path);
   }
 
   if (!res.ok) {
@@ -86,3 +86,6 @@ export async function streamTutor(body, onProgress, signal = undefined, retry = 
     reader.releaseLock();
   }
 }
+
+export const streamAcademic = (body, onProgress, signal = undefined) =>
+  streamTutor(body, onProgress, signal, true, '/academic/generate');

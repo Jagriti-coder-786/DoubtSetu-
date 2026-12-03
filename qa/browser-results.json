@@ -33,7 +33,7 @@
     {
       "name": "04-library",
       "theme": "light",
-      "checked": 42,
+      "checked": 45,
       "minRatio": 5.45,
       "issues": []
     },
@@ -61,35 +61,35 @@
     {
       "name": "07-assessments",
       "theme": "light",
-      "checked": 27,
+      "checked": 29,
       "minRatio": 8.33,
       "issues": []
     },
     {
       "name": "08-memory",
       "theme": "light",
-      "checked": 69,
+      "checked": 66,
       "minRatio": 6.02,
       "issues": []
     },
     {
       "name": "09-planner",
       "theme": "light",
-      "checked": 70,
+      "checked": 64,
       "minRatio": 6.97,
       "issues": []
     },
     {
       "name": "03-dashboard",
       "theme": "light",
-      "checked": 48,
+      "checked": 46,
       "minRatio": 5.45,
       "issues": []
     },
     {
       "name": "03-dashboard",
       "theme": "dark",
-      "checked": 48,
+      "checked": 46,
       "minRatio": 5.65,
       "issues": []
     },

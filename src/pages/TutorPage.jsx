@@ -9,6 +9,7 @@ import {
   Feedback,
   Head,
   Load,
+  Markdown,
   Modal,
   Orbit,
   RichResponse,
@@ -35,6 +36,7 @@ export function TutorPage() {
   const [showSaved, setShowSaved] = useState(false);
   const [renameId, setRenameId] = useState('');
   const [renameTitle, setRenameTitle] = useState('');
+  const [draft, setDraft] = useState('');
 
   const abortRef = useRef(null);
   const a = useAction();
@@ -61,20 +63,27 @@ export function TutorPage() {
     abortRef.current = ctrl;
 
     a.run(async () => {
-      const r = await streamTutor(
-        { question: text, sources, mode, ...(chatId ? { chatId } : {}) },
-        (p) =>
-          a.setProgress(
-            p.phase === 'retrieved'
-              ? `${p.chunks} source chunks retrieved…`
-              : `Receiving AI response · ${p.characters} characters`
-          ),
-        ctrl.signal
-      );
-      setChatId(r.chatId);
-      setMessages((m) => [...m, { role: 'user', text }, { role: 'assistant', response: r.response, mode }]);
-      if (!qText) setQuestion('');
-      await history.refresh();
+      setDraft('');
+      try {
+        const r = await streamTutor(
+          { question: text, sources, mode, ...(chatId ? { chatId } : {}) },
+          (p) => {
+            a.setProgress(
+              p.phase === 'retrieved'
+                ? `${p.chunks} source chunks retrieved…`
+                : `Receiving AI response · ${p.characters} characters`
+            );
+            if (p.preview) setDraft(p.preview);
+          },
+          ctrl.signal
+        );
+        setChatId(r.chatId);
+        setMessages((m) => [...m, { role: 'user', text }, { role: 'assistant', response: r.response, mode }]);
+        if (!qText) setQuestion('');
+        await history.refresh();
+      } finally {
+        setDraft('');
+      }
     });
   };
 
@@ -169,6 +178,13 @@ export function TutorPage() {
                 )
               )}
             </div>
+
+            {a.busy && draft && (
+              <div className="panel" role="status">
+                <small>Live draft · not yet validated</small>
+                <Markdown text={draft} />
+              </div>
+            )}
 
             <div className="panel composer">
               <textarea

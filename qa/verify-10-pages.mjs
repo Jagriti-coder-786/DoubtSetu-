@@ -191,7 +191,7 @@ async function main() {
     await auditPage('04-library', 'light');
 
     // Extract document ID from Open link
-    const readerHref = await page.getByRole('link', { name: /Open ↗/ }).first().getAttribute('href');
+    const readerHref = await page.getByRole('link', { name: /Read PDF|Open ↗/ }).first().getAttribute('href');
     const docId = readerHref.split('/reader/')[1];
 
     // 5. Intelligent Document Reader

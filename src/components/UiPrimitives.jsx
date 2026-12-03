@@ -271,11 +271,11 @@ export function Modal({ title, children, onClose }) {
 
 export const navItems = [
   ['/dashboard', 'Overview', LayoutDashboard],
-  ['/library', 'My materials', Library],
-  ['/tutor', 'Ask a doubt', Brain],
+  ['/library', 'My Materials', Library],
+  ['/tutor', 'AI Tutor', Brain],
   ['/assessments', 'Assessments', ClipboardCheck],
-  ['/memory', 'Memory map', BookOpen],
-  ['/planner', 'Study planner', CalendarDays],
+  ['/memory', 'Memory Heatmap', BookOpen],
+  ['/planner', 'Study Planner', CalendarDays],
   ['/settings', 'Settings', SettingsIcon],
 ];
 

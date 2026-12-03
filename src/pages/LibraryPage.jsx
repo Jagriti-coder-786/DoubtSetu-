@@ -14,8 +14,12 @@ import {
   useAction,
   useLoad,
 } from '../components/UiPrimitives.jsx';
+import { SavedResources, StudyTools } from '../components/AcademicTools.jsx';
 
 export function LibraryPage() {
+  const [libraryTab, setLibraryTab] = useState('pdf');
+  const [toolDoc, setToolDoc] = useState(null);
+  const [saved, setSaved] = useState(null);
   const r = useLoad('/documents');
   const a = useAction();
   const [search, setSearch] = useState('');
@@ -80,6 +84,20 @@ export function LibraryPage() {
         title="Make knowledge yours."
         description="Everything you learn starts with your sources."
       />
+
+      <div className="segments">
+        <button className={libraryTab === 'pdf' ? 'selected' : ''} onClick={() => setLibraryTab('pdf')}>
+          My PDFs
+        </button>
+        <button className={libraryTab === 'saved' ? 'selected' : ''} onClick={() => setLibraryTab('saved')}>
+          Saved resources
+        </button>
+      </div>
+
+      {libraryTab === 'saved' ? (
+        <SavedResources initial={saved} onClear={() => setSaved(null)} />
+      ) : (
+        <>
 
       <div
         className="hero drop"
@@ -171,7 +189,10 @@ export function LibraryPage() {
                     {d.pages || '—'} pages · {(d.size / 1048576).toFixed(2)} MB
                     {d.ocrApplied ? ' · OCR' : ''}
                   </p>
-                  <div className={`tag ${d.status === 'ready' ? 'strong' : ''}`}>{d.status}</div>
+                  <div className="row tags">
+                    <span className={`tag ${d.status === 'ready' ? 'strong' : ''}`}>{d.status}</span>
+                    {d.materialKind === 'syllabus' && <span className="tag mid">Syllabus outline</span>}
+                  </div>
                   {d.error && <p className="error">{d.error}</p>}
                   <div className="row tags">
                     {d.topics.slice(0, 3).map((t) => (
@@ -182,8 +203,16 @@ export function LibraryPage() {
                   </div>
                   <div className="row">
                     <Link className="btn primary" to={`/reader/${d._id}`}>
-                      Open ↗
+                      Read PDF
                     </Link>
+                    {d.status === 'ready' && (
+                      <>
+                        <Link className="btn red" to={`/tutor?doc=${d._id}`}>
+                          Ask AI
+                        </Link>
+                        <Btn onClick={() => setToolDoc(d)}>Study tools</Btn>
+                      </>
+                    )}
                     {d.status !== 'ready' && (
                       <Btn
                         disabled={a.busy}
@@ -207,6 +236,22 @@ export function LibraryPage() {
           </div>
         )}
       </Load>
+        </>
+      )}
+
+      {toolDoc && (
+        <Modal title="Study tools" onClose={() => setToolDoc(null)}>
+          <StudyTools
+            document={toolDoc}
+            onClose={() => setToolDoc(null)}
+            onSaved={(res) => {
+              setSaved(res);
+              setToolDoc(null);
+              setLibraryTab('saved');
+            }}
+          />
+        </Modal>
+      )}
 
       {edit && (
         <Modal title="Manage material" onClose={() => setEdit(null)}>

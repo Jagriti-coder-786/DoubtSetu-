@@ -112,7 +112,7 @@ export async function gemini(instruction, payload, schema, onChunk, signal) {
         const fragment = extract(JSON.parse(value));
         if (fragment) {
           output += fragment;
-          onChunk(output.length);
+          onChunk(output.length, output);
         }
       };
       try {
@@ -220,6 +220,7 @@ const str = z.string().max(12000);
 
 export const topicSchema = z.object({
   subject: z.string().min(1).max(100),
+  materialKind: z.enum(['study_material', 'syllabus']).nullish().transform((v) => v || 'study_material'),
   chapters: z
     .array(
       z.object({
@@ -352,15 +353,20 @@ const questionSchema = z.object({
 export async function generateQuestion(context, topic, level, format, previous, language) {
   const actualFormat =
     format === 'mixed'
-      ? ['mcq', 'tf', 'fill_blank', 'short', 'application'][previous.length % 5]
+      ? ['mcq', 'tf', 'msq', 'fill_blank', 'short', 'numeric', 'application'][previous.length % 7]
       : format;
 
-  const q = await gemini(
-    `Generate ONE original source-grounded assessment question at requested difficulty (1=Easy, 2=Medium, 3=Hard) in language "${language || 'English'}". Avoid repeating previous questions.
+  let last;
+  for (let retry = 0; retry < 3; retry++) {
+    try {
+      const q = await gemini(
+        `Generate ONE original source-grounded assessment question at requested difficulty (1=Easy, 2=Medium, 3=Hard) in language "${language || 'English'}". Avoid repeating previous questions.
 Return JSON: { question: string, options: string[], answer: string, acceptableAnswers: string[], hint: string, explanation: string, citations: string[], language?: string, starterCode?: string, entryFunction?: string, testCases?: [{ args: any[], expected: any }] }.
 Format "${actualFormat}" rules:
 - mcq: exactly 4 distinct options; answer equals one option.
+- msq: exactly 4 distinct options; answer lists 2+ correct options separated by "|".
 - tf: options ["True", "False"]; answer is "True" or "False".
+- numeric: options=[]; answer is a plain finite number string (e.g. "42" or "3.14").
 - fill_blank: question contains "_____" blank; options=[]; answer is exact missing term; acceptableAnswers lists synonymous valid fills.
 - short | descriptive | application: options=[]; answer contains grading rubric and expected concepts (application presents a concrete real-world scenario).
 - programming: options=[]; language="javascript"; entryFunction is a valid JS identifier; starterCode gives function signature; testCases has 3-4 deterministic {args:[...], expected:...} test cases; answer has reference solution + rubric.
@@ -368,32 +374,74 @@ Always include:
 1. A subtle non-spoiling "hint".
 2. A clear "explanation" citing the source reasoning.
 3. "citations" as an array of verbatim chunk ID strings from context (e.g. ["<chunk_id>"]).`,
-    { context, topic, level, format: actualFormat, previous, language },
-    questionSchema
-  );
+        { context, topic, level, format: actualFormat, previous, language },
+        questionSchema
+      );
 
-  const citations = validateCitations(q.citations, context);
-  if (!citations.length) {
-    throw new ServiceError(502, 'Question had no valid source citation. Retry.');
-  }
-  if (
-    ['mcq', 'tf'].includes(actualFormat) &&
-    (q.options.length !== (actualFormat === 'mcq' ? 4 : 2) ||
-      new Set(q.options).size !== q.options.length ||
-      !q.options.includes(q.answer))
-  ) {
-    throw new ServiceError(502, 'Invalid generated answer key. Retry.');
-  }
-  if (!['mcq', 'tf'].includes(actualFormat)) {
-    q.options = [];
-  }
+      const citations = validateCitations(q.citations, context);
+      if (!citations.length) {
+        throw new ServiceError(502, 'Question had no valid source citation. Retry.');
+      }
+      if (['mcq', 'tf', 'msq'].includes(actualFormat)) {
+        const expectedLen = actualFormat === 'tf' ? 2 : 4;
+        if (
+          q.options.length !== expectedLen ||
+          new Set(q.options.map((x) => x.normalize('NFKC').toLowerCase().trim())).size !== q.options.length
+        ) {
+          throw new ServiceError(502, 'Invalid generated answer choices. Retry.');
+        }
+        if (actualFormat === 'msq') {
+          const parts = q.answer.split('|').map((x) => x.trim()).filter(Boolean);
+          if (!parts.length || parts.some((p) => !q.options.includes(p))) {
+            throw new ServiceError(502, 'Invalid multiple-select answer key. Retry.');
+          }
+        } else if (!q.options.includes(q.answer)) {
+          throw new ServiceError(502, 'Invalid generated answer key. Retry.');
+        }
+      } else {
+        q.options = [];
+      }
+      if (actualFormat === 'numeric' && !Number.isFinite(Number(q.answer))) {
+        throw new ServiceError(502, 'Invalid numeric answer key. Retry.');
+      }
 
-  return { ...q, citations, format: actualFormat, level };
+      if (q.options.length && actualFormat !== 'msq') {
+        const solved = await gemini(
+          'Solve this question independently from the given evidence. Return {answer:string} using the exact text of the best option. If unsupported return an empty string.',
+          { question: q.question, options: q.options, context },
+          z.object({ answer: z.string() })
+        );
+        if (solved.answer !== q.answer) {
+          throw new ServiceError(502, 'Independent solution disagreed with the answer key.');
+        }
+      }
+
+      return { ...q, citations, format: actualFormat, level };
+    } catch (e) {
+      if (e.status === 429 || e.status === 503) throw e;
+      last = e;
+    }
+  }
+  throw last;
 }
 
 export async function grade(q, answer) {
+  if (q.format === 'msq' && q.options?.length) {
+    const norm = (s) => String(s || '').normalize('NFKC').toLowerCase().trim();
+    const expected = new Set(String(q.answer).split('|').map(norm).filter(Boolean));
+    const given = new Set(String(answer).split('|').map(norm).filter(Boolean));
+    const exact = expected.size === given.size && [...expected].every((x) => given.has(x));
+    return { score: Number(exact), feedback: q.explanation };
+  }
   if (q.options?.length) {
     return { score: Number(answer === q.answer), feedback: q.explanation };
+  }
+  if (q.format === 'numeric') {
+    const n = Number(answer);
+    const ok =
+      Number.isFinite(n) &&
+      Math.abs(n - Number(q.answer)) <= 1e-8 * Math.max(1, Math.abs(Number(q.answer)));
+    return { score: Number(ok), feedback: q.explanation };
   }
 
   if (q.format === 'fill_blank') {
