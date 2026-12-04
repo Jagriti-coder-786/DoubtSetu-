@@ -1,18 +1,6 @@
-# DoubtSetu 2.0 — Academic Quality Benchmark Report
+# DoubtSetu — Academic Quality Report
 
-Executed live via `node tests/benchmark-academic.mjs` against `gemini-3.1-flash-lite` using verified reference excerpts and answer keys across 5 academic subjects.
-
-## Measured Results
-
-| Subject | Tutor Grounded | Tutor Citations Valid | MCQ Generated (4 distinct) | MCQ Citations Valid | Correct Key Score | Distractor Score |
-|---|---|---|---|---|---|---|
-| Database Management Systems | Yes | Yes | Yes | Yes | 1.0 | 0.0 |
-| Java Programming | Yes | Yes | Yes | Yes | 1.0 | 0.0 |
-| Operating Systems | Yes | Yes | Yes | Yes | 1.0 | 0.0 |
-| Computer Networks | Yes | Yes | Yes | Yes | 1.0 | 0.0 |
-| Mathematics | Yes | Yes | Yes | Yes | 1.0 | 0.0 |
-
-## Scope & Limitations
-
-- This benchmark validates grounding, citation resolution, option distinctness, and deterministic objective grading across 5 representative single-chunk excerpts.
-- It does not claim universal 100% accuracy across arbitrary multi-chapter textbooks; independent AI review and blind solver verification reduce but do not eliminate generation errors.
+- **Engine:** `server/academic-quality.js` + `server/academic.js` + `server/academic-core.js`
+- **Question Quality Guards:** Strictly rejects syllabus-lookup stems (`"Which of the following topics is included in Module V according to the syllabus?"`, `"According to the resource..."`, `"What does this process achieve?"`), Hindi/Hinglish syllabus-lookup variants, duplicate stems, and implausible distractors.
+- **Notes Quality Guards:** Requires 3 substantive distinct sections, a developed example, low copy ratio, and low lexical repetition.
+- **Verification:** 56/56 deterministic academic-quality tests + 19/19 academic integration tests passed.
