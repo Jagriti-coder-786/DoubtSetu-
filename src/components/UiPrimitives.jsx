@@ -440,6 +440,7 @@ export function RichResponse({ response, mode = 'guided', question = '', chatId 
   const [practiceError,setPracticeError]=useState('');
   const [practiceBusy,setPracticeBusy]=useState(false);
   const r = response;
+  const plain=r.presentation==='markdown';
 
   async function saveExplanation() {
     try {
@@ -448,7 +449,7 @@ export function RichResponse({ response, mode = 'guided', question = '', chatId 
         question: question || 'Study question',
         mode,
         chatId,
-        documentId: sources?.[0] || r.citations?.[0]?.documentId || null,
+        documentId: r.sourcePolicy==='general'?null:r.citations?.[0]?.documentId || null,
         response: r,
       });
       setSaved(true);
@@ -470,7 +471,7 @@ export function RichResponse({ response, mode = 'guided', question = '', chatId 
         <div className="row">
           <span className="mark">d.</span>
           <b>DoubtSetu</b>
-          <span className="tag">{r.supported ? r.supplementary ? 'Academic explanation · supplementary' : 'Source-grounded' : 'Insufficient evidence'}</span>
+          <span className="tag">{r.supported ? r.sourcePolicy==='general' ? 'General knowledge' : r.supplementary ? 'Academic explanation · supplementary' : 'Source-grounded' : 'Insufficient evidence'}</span>
         </div>
         {r.supported && (
           <Btn onClick={saveExplanation} disabled={saved} aria-label="Save explanation">
@@ -479,7 +480,7 @@ export function RichResponse({ response, mode = 'guided', question = '', chatId 
         )}
       </div>
 
-      {r.supported && mode !== 'direct' && (
+      {r.supported && !plain && mode !== 'direct' && (
         <div className="segments">
           {['Hint', 'Explanation', 'Answer'].map((s, i) => (
             <button className={stage === i ? 'selected' : ''} key={s} onClick={() => setStage(i)}>
@@ -493,7 +494,7 @@ export function RichResponse({ response, mode = 'guided', question = '', chatId 
         text={
           !r.supported
             ? r.explanation
-            : mode === 'direct'
+            : plain ? r.explanation : mode === 'direct'
               ? `${r.explanation}\n\n${r.answer}`
               : [r.hint, r.explanation, r.answer][stage]
         }
@@ -566,7 +567,7 @@ export function RichResponse({ response, mode = 'guided', question = '', chatId 
         </>
       )}
 
-      {r.supported && mode !== 'direct' && stage < 2 && (
+      {r.supported && !plain && mode !== 'direct' && stage < 2 && (
         <div style={{ marginTop: 10 }}>
           <Btn primary onClick={() => setStage(stage + 1)}>
             Reveal {stage === 0 ? 'explanation' : 'answer'} →
@@ -613,7 +614,7 @@ export function RichResponse({ response, mode = 'guided', question = '', chatId 
             title={c.excerpt}
             to={`/reader/${c.documentId}?page=${c.page}`}
           >
-            ▤ {r.supplementary ? 'Syllabus scope' : 'Source'} · p. {c.page} ↗
+            ▤ {c.label?`${c.label} · `:''}{r.supplementary ? 'Academic scope / evidence' : 'Source'} · p. {c.page} ↗
           </Link>
         ))}
       </div>

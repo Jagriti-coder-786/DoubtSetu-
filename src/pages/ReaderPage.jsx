@@ -11,6 +11,7 @@ import {
   Head,
   Load,
   RichResponse,
+  Markdown,
   useAction,
   useLoad,
 } from '../components/UiPrimitives.jsx';
@@ -32,7 +33,10 @@ export function ReaderPage() {
   const [scope, setScope] = useState('document');
   const [tab, setTab] = useState('ai');
   const [question, setQuestion] = useState('');
-  const [mode, setMode] = useState(user.preferences.mode);
+  const [mode, setMode] = useState('direct');
+  const [policy,setPolicy]=useState('auto');
+  const [draft,setDraft]=useState('');
+  const readerChat=useRef(null);
   const [darkRead, setDarkRead] = useState(Boolean(user.preferences.darkReader));
   const [responses, setResponses] = useState([]);
   const [note, setNote] = useState('');
@@ -48,7 +52,7 @@ export function ReaderPage() {
     let active = true;
     setPdf(null);
     setPdfError('');
-    setResponses([]);
+    setResponses([]);readerChat.current=null;setDraft('');setQuestion('');
     const task = pdfjs.getDocument({
       url: `/api/documents/${id}/pdf`,
       withCredentials: true,
@@ -61,7 +65,7 @@ export function ReaderPage() {
       })
       .catch((e) => active && setPdfError(e.message));
     return () => {
-      active = false;
+      active = false;abortRef.current?.abort();
       task.destroy().catch(() => {});
     };
   }, [id]);
@@ -138,28 +142,20 @@ export function ReaderPage() {
   };
 
   const send = () => {
-    const ctrl = new AbortController();
-    abortRef.current = ctrl;
-    a.run(async () => {
-      const payload = {
-        question,
-        sources: [id],
-        mode,
-        ...(scope === 'document' ? {} : { page }),
-        ...(scope === 'selection' ? { selection } : {}),
-      };
-      const out = await streamTutor(
-        payload,
-        (p) =>
-          a.setProgress(
-            p.phase === 'retrieved'
-              ? `${p.chunks} source chunks retrieved…`
-              : `Receiving AI response · ${p.characters} characters`
-          ),
-        ctrl.signal
-      );
-      setResponses((x) => [...x, { question, response: out.response, mode, chatId: out.chatId }]);
-      setQuestion('');
+    if(!question.trim()||a.busy||abortRef.current)return;
+    const ctrl=new AbortController();abortRef.current=ctrl;
+    a.run(async()=>{
+      setDraft('');
+      try{
+        const payload={question,sources:[id],mode,...(policy==='auto'?{}:{sourcePolicy:policy}),...(readerChat.current?{chatId:readerChat.current}:{}),...(scope==='document'?{}:{page}),...(scope==='selection'?{selection}:{})};
+        const out=await streamTutor(payload,p=>{
+          a.setProgress(p.phase==='retrying'?'AI service busy · retrying…':p.phase==='retrieving'?'Preparing context…':p.phase==='retrieved'?`${p.chunks} source chunks retrieved…`:'Receiving AI response…');
+          if(typeof p.preview==='string')setDraft(p.preview);else if(p.phase==='retrying')setDraft('');
+        },ctrl.signal);
+        if(ctrl.signal.aborted)return;
+        readerChat.current=out.chatId;
+        setResponses(x=>[...x,{question,response:out.response,mode,chatId:out.chatId}]);setQuestion('');
+      }finally{if(abortRef.current===ctrl){abortRef.current=null;setDraft('');}}
     });
   };
 
@@ -361,7 +357,9 @@ export function ReaderPage() {
                         <Btn onClick={() => abortRef.current?.abort()}>Stop</Btn>
                       )}
                     </div>
+                    <label>Evidence policy<select value={policy} disabled={a.busy} onChange={e=>setPolicy(e.target.value)}><option value="auto">Academic learning</option><option value="strict">Strict PDF only</option></select></label>
                     {d.status !== 'ready' && <p>Index the document in the Study Library first.</p>}
+                    {a.busy&&draft&&<div className="panel" role="status"><small>Live draft · not yet validated</small><Markdown text={draft}/></div>}
                     {responses.map((x, i) => (
                       <React.Fragment key={i}>
                         <p className="bubble">{x.question}</p>

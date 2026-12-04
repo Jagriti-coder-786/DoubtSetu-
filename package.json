@@ -1,6 +1,6 @@
 {
   "name": "doubtsetu",
-  "version": "1.0.0",
+  "version": "3.0.0",
   "private": true,
   "type": "module",
   "engines": {
@@ -12,9 +12,13 @@
     "client": "vite --host 0.0.0.0",
     "build": "vite build",
     "start": "node server/index.js",
-    "test": "node --test tests/unit.test.js tests/security.test.js tests/academic.test.js tests/academic-quality.test.js",
+    "test": "node --test tests/unit.test.js tests/security.test.js tests/academic.test.js tests/academic-quality.test.js tests/conversation.test.js tests/chat-route.test.js tests/study-v3.test.js tests/academic-contracts.test.js tests/pdf-analysis.test.js",
     "test:integration": "node --test tests/integration.test.js",
-    "check": "node scripts-check.mjs"
+    "check": "node scripts-check.mjs",
+    "ai:diagnose": "node scripts/diagnose-gemini.mjs",
+    "test:chat-live": "node --test tests/chat-live.test.js",
+    "release:check": "node scripts/release-check.mjs",
+    "test:study-live": "node --test tests/study-live.test.js"
   },
   "dependencies": {
     "bcryptjs": "^3.0.2",

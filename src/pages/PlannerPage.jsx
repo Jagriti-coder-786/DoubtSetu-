@@ -167,7 +167,7 @@ export function PlannerPage() {
                   <Link
                     className="btn primary"
                     to={
-                      t.kind === 'assessment' || t.kind === 'recall'
+                      t.kind === 'flashcards' && t.resourceId ? `/library?resource=${encodeURIComponent(t.resourceId)}&due=1` : t.kind === 'assessment' || t.kind === 'recall'
                         ? `/assessments?doc=${t.documentId}&topicId=${t.topicId}`
                         : `/tutor?doc=${t.documentId}&topic=${encodeURIComponent(t.title)}`
                     }

@@ -1,3 +1,4 @@
+import { rankedTopicChunks } from './topic-index.js';
 // Dependency-free shared guards for every academic generation path.
 export const norm = s => String(s ?? '').normalize('NFKC').toLowerCase().replace(/\s+/g,' ').trim();
 const words = s => norm(s).match(/[\p{L}\p{M}\p{N}]+/gu) || [];
@@ -74,7 +75,7 @@ export function scopeInstruction(policy){return policy==='academic'?'Use the sou
 export const questionRules='Every question must test academic knowledge, use actual concept names and be self-contained. Never ask which topic appears in a syllabus, PDF, module or passage. Never say according to the resource or refer to unseen text. Use plausible distinct options and a substantive explanation. '+semanticQuestionRules;
 export function contextualQuery(question, history=[]){const turns=history.filter(m=>m.role==='user').slice(-3).map(m=>String(m.text||'').slice(0,450));return [...turns,String(question)].join('\n').slice(-2400)}
 export function selectSections(sections,count){if(count>=sections.length)return sections;return Array.from({length:count},(_,i)=>sections[Math.floor(i*sections.length/count)]);}
-export function chooseTopicChunks(chunks,topic,nextPage=Infinity){const inRange=chunks.filter(c=>c.page>=topic.page&&c.page<nextPage);const terms=words(topic.name).filter(w=>w.length>2);const ranked=inRange.map(c=>({c,score:terms.filter(w=>norm(c.text).includes(w)).length}));const hit=ranked.filter(x=>x.score>0);return hit.length?[...hit.sort((a,b)=>b.score-a.score).map(x=>x.c),...inRange.filter(c=>!hit.some(x=>x.c===c))]:inRange;}
+export function chooseTopicChunks(chunks,topic,nextPage=Infinity){return rankedTopicChunks(chunks,topic,nextPage);}
 export function publicTutorResponse(response){if(!response)return response;const {practiceQuestion:p,...r}=response;return {...r,...(p?.id?{practiceQuestion:{id:p.id,question:p.question,options:p.options}}:{})};}
 export function publicChat(chat){const c=typeof chat.toObject==='function'?chat.toObject():chat;return {...c,messages:(c.messages||[]).map(m=>({...m,response:publicTutorResponse(m.response)}))};}
 export function gradeRecall(p,answer){if(!p?.id||!p.options?.includes(answer))throw Error('Invalid recall answer');return {correct:answer===p.answer,answer:p.answer,explanation:p.explanation};}

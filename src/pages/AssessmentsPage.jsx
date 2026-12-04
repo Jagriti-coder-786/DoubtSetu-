@@ -27,7 +27,7 @@ const FORMAT_OPTIONS = [
   ['short', 'Short answer'],
   ['descriptive', 'Descriptive'],
   ['application', 'Application-based'],
-  ['programming', 'Programming (JS sandbox)'],
+  ['programming', 'Programming (AI rubric review)'],
   ['mixed', 'Mixed assessment'],
 ];
 

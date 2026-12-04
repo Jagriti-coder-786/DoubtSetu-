@@ -86,6 +86,8 @@ export const Document = mongoose.model(
       size: Number,
       pages: Number,
       ocrApplied: { type: Boolean, default: false },
+      analysisState: {type:String,enum:['pending','complete']},
+      analysisWarning: String,
       materialKind: { type: String, enum: ['study_material', 'syllabus'], default: 'study_material' },
       status: {
         type: String,
@@ -123,6 +125,7 @@ export const Chunk = mongoose.model(
       text: String,
       embedding: { type: [Number], default: [] },
       embeddingModel: { type: String, default: '' },
+      topicIds: {type:[O],default:[]},
     },
     options
   )
@@ -159,7 +162,8 @@ export const Chat = mongoose.model(
       ],
       sources: [O],
       resourceIds: {type:[O],default:[]},
-      sourcePolicy:{type:String,enum:['academic','strict']},
+      activeSources:{type:[O],default:undefined},
+      sourcePolicy:{type:String,enum:['academic','strict','general']},
     },
     options
   )
@@ -236,6 +240,7 @@ export const Plan = mongoose.model(
           documentId: String,
           title: String,
           kind: String,
+          resourceId: String,
           minutes: Number,
           date: String,
           done: Boolean,
@@ -287,3 +292,10 @@ export const Exam = mongoose.model(
     options
   )
 );
+
+// Validated generation checkpoints, with a seven-day expiration.
+export const StudyJob = mongoose.model('StudyJob',new Schema({
+ user:owner,documentId:{type:O,required:true,index:true},requestId:{type:String,required:true},configHash:String,sourceHash:String,batches:{type:Schema.Types.Mixed,default:{}},complete:{type:Boolean,default:false},leaseToken:String,leaseUntil:Date,expiresAt:Date
+},options));
+StudyJob.schema.index({user:1,requestId:1},{unique:true});
+StudyJob.schema.index({expiresAt:1},{expireAfterSeconds:0});

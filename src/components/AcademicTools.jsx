@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { api, del, patch, post, streamAcademic } from '../api';
 import { Btn, Markdown } from './UiPrimitives.jsx';
+import { ConceptMap } from './ConceptMap.jsx';
 
 const TOOLS = [
   ['notes', 'Academic notes', 'Detailed module-wise explanations', '▤'],
@@ -55,20 +56,24 @@ export function Generator({ document, kind, onResult, onBack }) {
   const [progress, setProgress] = useState('');
   const [error, setError] = useState('');
   const abort = useRef(null);
-
+  const newJobId=()=>globalThis.crypto.randomUUID?.()||'10000000-1000-4000-8000-100000000000'.replace(/[018]/g,c=>(Number(c)^globalThis.crypto.getRandomValues(new Uint8Array(1))[0]&15>>Number(c)/4).toString(16));
+  const keyForJob=()=>`doubtsetu-v3:${document._id}:${kind}:${topic}:${policy}:${count}:${format}:${level}:${minutes}`;
+  const [resumeHint,setResumeHint]=useState(false);
   useEffect(() => () => abort.current?.abort(), []);
 
   const generate = async () => {
-    if (busy) return;
+    if (busy||abort.current) return;
     setError('');
     setBusy(true);
     setProgress('Retrieving indexed sources…');
     const c = new AbortController();
     abort.current = c;
     try {
+      const jobKey=keyForJob();let jobId;try{jobId=localStorage.getItem(jobKey)||newJobId();localStorage.setItem(jobKey,jobId)}catch{jobId=newJobId();}
       const result = await streamAcademic(
         {
           documentId: document._id,
+          jobId,
           sourcePolicy: policy,
           ...(topic ? { topicId: topic } : {}),
           kind,
@@ -79,13 +84,14 @@ export function Generator({ document, kind, onResult, onBack }) {
         },
         (p) =>
           setProgress(
-            `${p.phase === 'validating' ? 'Checking academic accuracy' : 'Generating'} · ${p.topic} · ${p.section}/${p.sections}${p.batch ? ` · batch ${p.batch}/${p.batches}` : ''}`
+            `${p.phase === 'resuming' ? 'Reusing validated section' : p.phase === 'validating' ? 'Checking academic accuracy' : 'Generating'} · ${p.topic} · ${p.section}/${p.sections}${p.batch ? ` · batch ${p.batch}/${p.batches}` : ''}`
           ),
         c.signal
       );
-      onResult(result);
+      try{localStorage.removeItem(jobKey)}catch{}
+      setResumeHint(false);onResult(result);
     } catch (e) {
-      setError(c.signal.aborted ? 'Generation stopped. No incomplete result was saved.' : e.message);
+      setResumeHint(true);setError(c.signal.aborted ? 'Generation paused. Retry with the same settings to resume accepted sections.' : e.message);
     } finally {
       setBusy(false);
       abort.current = null;
@@ -174,7 +180,7 @@ export function Generator({ document, kind, onResult, onBack }) {
                     ['numeric', 'Numerical'],
                     ['fill', 'Fill in the blanks'],
                     ['application', 'Application-based'],
-                    ['programming', 'Programming (JS sandbox)'],
+                    ['programming', 'Programming (AI rubric review)'],
                   ].map(([v, t]) => (
                     <option key={v} value={v}>
                       {t}
@@ -205,6 +211,7 @@ export function Generator({ document, kind, onResult, onBack }) {
         </div>
       )}
 
+      {resumeHint&&!busy&&<div className="row"><small>Retry with unchanged settings to resume validated batches.</small><Btn onClick={()=>{try{localStorage.removeItem(keyForJob())}catch{}setResumeHint(false);setError('')}}>Start over</Btn></div>}
       {busy ? (
         <div className="row">
           <span role="status" className="loading">
@@ -263,134 +270,10 @@ export function StudyTools({ document, onClose, onSaved }) {
   );
 }
 
-function InteractiveMindMap({ resource }) {
-  const topics = [...new Set((resource.items || []).map((x) => x.topic || 'Concept'))];
-  const [zoom, setZoom] = useState(1);
-  const [pan, setPan] = useState({ x: 0, y: 0 });
-  const [dragging, setDragging] = useState(false);
-  const [origin, setOrigin] = useState({ x: 0, y: 0 });
-  const [activeNode, setActiveNode] = useState(resource.items?.[0] || null);
-
-  const width = 760;
-  const height = Math.max(320, resource.items.length * 64 + 80);
-
-  return (
-    <div>
-      <div className="row toolbar">
-        <Btn onClick={() => setZoom((z) => Math.min(2, +(z + 0.2).toFixed(2)))}>Zoom ＋</Btn>
-        <Btn onClick={() => setZoom((z) => Math.max(0.6, +(z - 0.2).toFixed(2)))}>Zoom −</Btn>
-        <Btn
-          onClick={() => {
-            setZoom(1);
-            setPan({ x: 0, y: 0 });
-          }}
-        >
-          Reset view
-        </Btn>
-        <small>Drag canvas to pan · Click a node to inspect</small>
-      </div>
-
-      <div
-        className="mindmap-canvas"
-        onMouseDown={(e) => {
-          setDragging(true);
-          setOrigin({ x: e.clientX - pan.x, y: e.clientY - pan.y });
-        }}
-        onMouseMove={(e) => {
-          if (dragging) setPan({ x: e.clientX - origin.x, y: e.clientY - origin.y });
-        }}
-        onMouseUp={() => setDragging(false)}
-        onMouseLeave={() => setDragging(false)}
-      >
-        <svg
-          width="100%"
-          height={340}
-          viewBox={`0 0 ${width} ${height}`}
-          style={{
-            transform: `translate(${pan.x}px, ${pan.y}px) scale(${zoom})`,
-            transformOrigin: 'center center',
-            cursor: dragging ? 'grabbing' : 'grab',
-          }}
-        >
-          <rect x="20" y={height / 2 - 26} width="180" height="52" rx="8" fill="var(--accent)" />
-          <text x="110" y={height / 2 + 5} textAnchor="middle" fill="var(--on)" fontWeight="800" fontSize="13">
-            {(resource.title || 'Topic').slice(0, 22)}
-          </text>
-
-          {(resource.items || []).map((node, idx) => {
-            const ny = 45 + idx * ((height - 90) / Math.max(1, resource.items.length - 1 || 1));
-            const isSel = activeNode?.title === node.title;
-            return (
-              <g key={idx} onClick={() => setActiveNode(node)} style={{ cursor: 'pointer' }}>
-                <path
-                  d={`M 200 ${height / 2} C 280 ${height / 2}, 280 ${ny}, 360 ${ny}`}
-                  fill="none"
-                  stroke={isSel ? 'var(--accent)' : 'var(--line)'}
-                  strokeWidth={isSel ? 2.5 : 1.5}
-                />
-                <rect
-                  x="360"
-                  y={ny - 20}
-                  width="360"
-                  height="40"
-                  rx="6"
-                  fill={isSel ? 'var(--hero)' : 'var(--paper)'}
-                  stroke={isSel ? 'var(--accent)' : 'var(--line)'}
-                  strokeWidth={isSel ? 2 : 1}
-                />
-                <text x="374" y={ny + 4} fill="var(--ink)" fontWeight="700" fontSize="12">
-                  {node.title.slice(0, 44)}
-                  {node.supplementary ? ' (Supp.)' : ''}
-                </text>
-              </g>
-            );
-          })}
-        </svg>
-      </div>
-
-      {activeNode && (
-        <div className="panel" style={{ marginTop: 12 }}>
-          <div className="between">
-            <h3>{activeNode.title}</h3>
-            {activeNode.supplementary && <span className="tag">Supplementary explanation</span>}
-          </div>
-          <Markdown text={activeNode.body} />
-          <Citations items={activeNode.citations} supplementary={activeNode.supplementary} />
-          <div style={{ marginTop: 10 }}>
-            <Link
-              className="btn primary"
-              to={`/tutor?doc=${resource.documentId}&topic=${encodeURIComponent(activeNode.title)}`}
-            >
-              Ask AI about this concept ↗
-            </Link>
-          </div>
-        </div>
-      )}
-
-      <div className="concept-tree" style={{ marginTop: 14 }}>
-        {topics.map((t) => (
-          <details open key={t}>
-            <summary>{t}</summary>
-            {(resource.items || [])
-              .filter((x) => (x.topic || 'Concept') === t)
-              .map((q, i) => (
-                <details key={i}>
-                  <summary>{q.title}</summary>
-                  <Markdown text={q.body} />
-                  <Citations items={q.citations} supplementary={q.supplementary} />
-                </details>
-              ))}
-          </details>
-        ))}
-      </div>
-    </div>
-  );
-}
-
 function ResourceView({ resource, onBack, onChange }) {
   const [index, setIndex] = useState(0);
   const [flip, setFlip] = useState(false);
-  const [filter, setFilter] = useState(false);
+  const [filter, setFilter] = useState(resource.kind==='flashcards'&&new URLSearchParams(window.location.search).get('due')==='1');
   const [title, setTitle] = useState(resource.title);
   const [editingIdx, setEditingIdx] = useState(-1);
   const [editBody, setEditBody] = useState('');
@@ -570,7 +453,7 @@ function ResourceView({ resource, onBack, onChange }) {
           )}
 
           {resource.kind === 'mindmap' ? (
-            <InteractiveMindMap resource={resource} />
+            <ConceptMap resource={resource} />
           ) : (
             (resource.items || []).map((q, i) => (
               <article className="study-section" key={i}>

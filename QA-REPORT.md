@@ -1,12 +1,8 @@
-# DoubtSetu — QA Report
+# DoubtSetu 3.0.0 — QA Report
 
-## Automated Test Suite (`npm test`)
-- **Command:** `node --test tests/unit.test.js tests/security.test.js tests/academic.test.js tests/academic-quality.test.js`
-- **Result:** **94 passed, 0 failed, 0 skipped** (`921ms`)
-  - `tests/academic-quality.test.js`: 56/56 passed (self-contained question guards, Hindi/Hinglish syllabus-lookup rejection, repetition & copy detection, substantive note validation, blind verifier)
-  - `tests/academic.test.js`: 19/19 passed (topic coverage, citation resolution, exam/practice grading, streaming fragment rendering)
-  - `tests/security.test.js`: 3/3 passed (programming sandbox, dangerous identifier blocking, infinite-loop VM timeout)
-  - `tests/unit.test.js`: 16/16 passed (Bayesian mastery, SM-2 retention decay, adaptive planner, chunk extraction & hybrid retrieval)
-
-## Production Build (`npm run build`)
-- Executed via Vite (`vite build`) on the active Chalk/Carbon/Vermilion frontend.
+- **Upgrade Applied:** `DoubtSetu-3.0-work-package.zip` (`apply-v3.py . --check` → `34 files; matched base blobs; JS syntax checked.`)
+- **Syntax Check (`npm run check`):** Passed
+- **Automated Test Suite (`npm test`):** **221 passed, 0 failed, 0 skipped** (`1050.77ms`)
+  - `tests/unit.test.js`, `tests/security.test.js`, `tests/academic.test.js`, `tests/academic-quality.test.js`, `tests/conversation.test.js`, `tests/chat-route.test.js`, `tests/study-v3.test.js`, `tests/academic-contracts.test.js`, `tests/pdf-analysis.test.js`
+- **Gemini Diagnostic (`npm run ai:diagnose`):** `gemini-3.1-flash-lite: generation succeeded` (`1/1` configured models)
+- **Production Build (`npm run build`):** `vite build` succeeded cleanly in `8.74s` (`3835` modules transformed)

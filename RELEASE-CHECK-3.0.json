@@ -1,0 +1,45 @@
+{
+  "at": "2026-12-04T17:26:57.419Z",
+  "results": [
+    {
+      "name": "Static checks",
+      "status": "PASS",
+      "exitCode": 0
+    },
+    {
+      "name": "Unit tests",
+      "status": "PASS",
+      "exitCode": 0
+    },
+    {
+      "name": "Production build",
+      "status": "PASS",
+      "exitCode": 0
+    },
+    {
+      "name": "Gemini diagnostic",
+      "status": "PASS",
+      "exitCode": 0
+    },
+    {
+      "name": "Live chat",
+      "status": "BLOCKED",
+      "reason": "Start isolated test backend and set required live test flags."
+    },
+    {
+      "name": "Live integration",
+      "status": "BLOCKED",
+      "reason": "Start isolated test backend and set required live test flags."
+    },
+    {
+      "name": "Live study tools",
+      "status": "BLOCKED",
+      "reason": "Start isolated test backend and set required live test flags."
+    },
+    {
+      "name": "Browser and academic quality review",
+      "status": "BLOCKED",
+      "reason": "Requires manual/automated browser and verified reference-answer evaluation; never inferred from compilation."
+    }
+  ]
+}

@@ -65,6 +65,7 @@ export function validateItems(kind, items, context, count) {
       title,
       body,
       citations: grounded(i.evidence, context),
+      ...(kind==='mindmap'&&i.parent?{parent:String(i.parent).slice(0,1500)}:{}),
       ...(i.supplementary ? { supplementary: true } : {}),
     };
 

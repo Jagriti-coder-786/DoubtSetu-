@@ -26,6 +26,7 @@ import {
   Attempt,
   Plan,
   Resource,
+  StudyJob,
   Exam,
 } from './models.js';
 import {
@@ -43,6 +44,10 @@ import { mastery, makePlan, retrieve, chunksFromPages, nextDifficulty } from './
 import { ocrPdfPages } from './ocr.js';
 import { installAcademic } from './academic.js';
 import { partialField } from './academic-core.js';
+import { installChatRoute } from './chat-route.js';
+import { planWithCards } from './study-planning.js';
+import { stableTopics,mapTopicChunks } from './topic-index.js';
+import { analyzePdfTopics,pageSummaries,summariesFromChunks } from './pdf-analysis.js';
 import { sourcePolicy, contextualQuery, chooseTopicChunks, publicTutorResponse, publicChat, gradeRecall } from './academic-quality.js';
 
 const app = express();
@@ -674,45 +679,17 @@ api.post('/documents/:id/process', aiLimit, async (req, res) => {
     d.status = 'analyzing';
     await d.save();
 
-    const summaries = pages
-      .filter((p) => p.text.trim())
-      .map((p) => ({
-        page: p.page,
-        text: p.text.length > 2400 ? p.text.slice(0, 1200) + '\n' + p.text.slice(-1200) : p.text,
-      }));
-    const found = [];
-    const foundChapters = [];
-    let subject = '';
-    let materialKind = 'study_material';
-    for (let i = 0; i < summaries.length; i += 16) {
-      const batch = summaries.slice(i, i + 16);
-      const info = await gemini(
-        'Identify syllabus subject, whether this is a syllabus-only outline or detailed study_material, chapter organization, and distinct topics with optional subtopics and prerequisites from these numbered PDF excerpts. Return {subject:string, materialKind:"study_material"|"syllabus", chapters:[{title:string, page:number, topics:string[]}], topics:[{name:string, page:number, chapter:string, subtopics:string[], prerequisites:string[]}]}. Use only page numbers present in this batch.',
-        { pages: batch, previousSubject: subject },
-        topicSchema
-      );
-      if (!subject) subject = info.subject;
-      if (info.materialKind === 'syllabus') materialKind = 'syllabus';
-      found.push(...info.topics.filter((t) => batch.some((p) => p.page === t.page)));
-      foundChapters.push(...(info.chapters || []).filter((c) => batch.some((p) => p.page === c.page)));
+    const analysis=await analyzePdfTopics({summaries:pageSummaries(pages),gemini,topicSchema});
+    d.analysisState=analysis.state;d.analysisWarning=analysis.reason;
+    if(analysis.state==='complete'){
+      d.topics=stableTopics(analysis.topics,d.topics||[]);
+      d.chapters=analysis.chapters;d.subject=analysis.subject;d.materialKind=analysis.materialKind;
     }
-
-    d.topics = found.filter(
-      (t, i, a) => a.findIndex((x) => x.name.trim().toLowerCase() === t.name.trim().toLowerCase()) === i
-    );
-    if (!d.topics.length) fail(502, 'No valid topic page mappings returned');
-
-    d.chapters = foundChapters;
-    d.subject = subject;
-    d.materialKind = materialKind === 'syllabus' || chars / pdf.numPages < 250 ? 'syllabus' : 'study_material';
     d.status = 'indexing';
     await d.save();
 
-    const rawChunks = chunksFromPages(pages);
-    const vectors = await embedTexts(
-      rawChunks.map((c) => c.text),
-      'RETRIEVAL_DOCUMENT'
-    );
+    const rawChunks = mapTopicChunks(chunksFromPages(pages),d.topics);
+    const vectors = analysis.state==='complete' ? await embedTexts(rawChunks.map(c=>c.text),'RETRIEVAL_DOCUMENT') : rawChunks.map(()=>[]);
 
     await Chunk.deleteMany({ user: owner(req), documentId: d.id });
     await Chunk.insertMany(
@@ -738,6 +715,26 @@ api.post('/documents/:id/process', aiLimit, async (req, res) => {
   } finally {
     if (pdf) await pdf.destroy();
   }
+});
+
+api.post('/documents/:id/retry-analysis', aiLimit, async (req,res)=>{
+  const d=await owned(Document,req);
+  if(d.status!=='ready'||d.analysisState!=='pending')fail(409,'PDF does not need topic analysis.');
+  const chunks=await Chunk.find({documentId:d.id,user:owner(req)}).sort({page:1,_id:1}).lean();
+  if(!chunks.length)fail(422,'No indexed PDF text found.');
+  const analysis=await analyzePdfTopics({summaries:summariesFromChunks(chunks),gemini,topicSchema});
+  if(analysis.state==='pending'){await Document.updateOne({_id:d.id,user:owner(req),analysisState:'pending'},{$set:{analysisWarning:analysis.reason}});return res.json(await owned(Document,req));}
+  d.topics=stableTopics(analysis.topics,d.topics||[]);d.chapters=analysis.chapters;d.subject=analysis.subject;d.materialKind=analysis.materialKind;
+  // Commit topics only if still owned, ready and pending; preserve all existing chunk IDs/citations.
+  const updated=await Document.findOneAndUpdate({_id:d.id,user:owner(req),status:'ready',analysisState:'pending'},{$set:{topics:d.topics,chapters:d.chapters,subject:d.subject,materialKind:d.materialKind,analysisState:'complete',analysisWarning:''}},{new:true});
+  if(!updated)fail(409,'Document analysis changed. Refresh the library.');
+  const mapped=mapTopicChunks(chunks,updated.topics);
+  // Lexical retrieval remains usable if embeddings are unavailable. Rebuild a bounded first batch only; never invalidate text.
+  const toEmbed=mapped.filter(c=>!c.embedding?.length).slice(0,20);
+  const vectors=toEmbed.length?await embedTexts(toEmbed.map(c=>c.text),'RETRIEVAL_DOCUMENT').catch(()=>[]):[];
+  const embeddingById=new Map(toEmbed.map((c,i)=>[String(c._id),vectors[i]]));
+  if(mapped.length)await Chunk.bulkWrite(mapped.map(c=>{const vector=embeddingById.get(String(c._id));return {updateOne:{filter:{_id:c._id,user:owner(req),documentId:d.id},update:{$set:{topicIds:c.topicIds,...(vector?.length?{embedding:vector}: {})}}}}}));
+  res.json(updated);
 });
 
 api.patch('/documents/:id', async (req, res) => {
@@ -777,6 +774,7 @@ async function removeDoc(d) {
     const opts = session ? { session } : undefined;
     await Promise.all([
       Chunk.deleteMany({ user: d.user, documentId: d.id }, opts),
+      StudyJob.deleteMany({user:d.user,documentId:d.id},opts),
       Attempt.deleteMany({ user: d.user, documentId: d.id }, opts),
       Quiz.deleteMany({ user: d.user, documentId: d.id }, opts),
       Chat.deleteMany({ user: d.user, sources: d._id }, opts),
@@ -820,7 +818,7 @@ async function context(req, ids, query, page, selection, topicId) {
     documentId: { $in: unique },
     ...pageFilter,
   })
-    .select('documentId page text embedding')
+    .select('documentId page text embedding topicIds')
     .lean();
 
   let list = chunks.map((c) => ({
@@ -829,6 +827,7 @@ async function context(req, ids, query, page, selection, topicId) {
     page: c.page,
     text: c.text,
     embedding: c.embedding || [],
+    topicIds:c.topicIds||[],
   }));
 
   if (selection) {
@@ -840,6 +839,7 @@ async function context(req, ids, query, page, selection, topicId) {
     list = found.map((c) => ({ ...c, text: selection }));
   }
 
+  if(topicId){const selectedTopic=docs[0].topics.id(topicId);query=selectedTopic.name+"\n"+query;}
   const queryVec = await embedQuery(query).catch(() => []);
   return retrieve(list, query, 12, queryVec).map(({ id: cid, documentId, page: p, text }) => ({
     id: cid,
@@ -902,124 +902,7 @@ api.delete('/saved-explanations/:id', async (req, res) => {
   res.json({ ok: true });
 });
 
-api.post('/tutor', aiLimit, async (req, res) => {
-  const b = parse(
-    z.object({
-      question: str(4000),
-      sources: z.array(oid).min(1).max(8),
-      resourceIds: z.array(oid).max(8).optional().default([]),
-      sourcePolicy: z.enum(['strict','academic']).optional(),
-      chatId: oid.optional(),
-      page: z.number().int().positive().optional(),
-      selection: str(1200).optional(),
-      topicId: oid.optional(),
-      mode: z.enum(['guided', 'direct']).optional(),
-    }),
-    req.body
-  );
-
-  let chat = b.chatId ? await owned(Chat, req, b.chatId) : null;
-  if (chat && chat.messages.length >= 80) fail(400, 'Start a new session to continue.');
-
-  const selected = await Document.find({_id:{$in:b.sources},user:owner(req),status:'ready'});
-  if(selected.length !== new Set(b.sources).size) fail(400,'Select indexed documents you own');
-  const policy = sourcePolicy(b.sourcePolicy, selected);
-  const resources = await Resource.find({_id:{$in:b.resourceIds},user:owner(req),documentId:{$in:b.sources}}).lean();
-  if(resources.length !== new Set(b.resourceIds).size) fail(400,'Choose saved resources belonging to the selected PDFs');
-  const resourceContext = policy === 'academic' ? resources.map(r=>({title:r.title, items:(r.items||[]).slice(0,12).map(i=>({title:i.title,body:String(i.body||'').slice(0,1500)}))})) : [];
-  const query = contextualQuery(b.question,chat?.messages||[]);
-  const ctx = await context(req, b.sources, query, b.page, b.selection, b.topicId);
-  const stream = req.get('accept') === 'text/event-stream';
-  const abortController = new AbortController();
-
-  if (stream) {
-    res.on('close', () => { if(!res.writableEnded) abortController.abort(); });
-    res.set({
-      'Content-Type': 'text/event-stream',
-      'Cache-Control': 'no-cache, no-transform',
-      'X-Accel-Buffering': 'no',
-    });
-    res.flushHeaders();
-  }
-
-  const emit = (type, data) => {
-    if (!res.writableEnded && !res.destroyed) {
-      res.write(`event: ${type}\ndata: ${JSON.stringify(data)}\n\n`);
-    }
-  };
-
-  if (stream) emit('progress', { phase: 'retrieved', chunks: ctx.length });
-  const heartbeat = stream ? setInterval(()=>{if(!res.destroyed&&!res.writableEnded)res.write(': keepalive\n\n');},10000) : null;
-
-  try {
-    const response = await tutor({
-      question: b.question,
-      context: ctx,
-      policy,
-      resourceContext,
-      history: (chat?.messages || []).slice(-8).map((m) => ({ role: m.role, text: m.text })),
-      mode: b.mode || req.user.preferences.mode,
-      language: req.user.preferences.language,
-      onChunk: stream
-        ? (length, raw) =>
-            emit('progress', {
-              phase: 'generating',
-              characters: length,
-              preview: partialField(
-                raw,
-                (b.mode || req.user.preferences.mode) === 'guided' ? 'hint' : 'explanation'
-              ),
-            })
-        : undefined,
-      signal: stream ? abortController.signal : undefined,
-    });
-
-    if (!chat) chat = new Chat({ user: owner(req), title: b.question.slice(0, 100), sources: b.sources });
-    if(response.practiceQuestion) {
-      const doc = selected.length===1 ? selected[0] : null;
-      const topic = doc && (b.topicId ? doc.topics.id(b.topicId) : doc.topics.length===1 ? doc.topics[0] : null);
-      response.practiceQuestion = {...response.practiceQuestion,id:randomBytes(16).toString('hex'),documentId:doc?.id||null,topicId:topic?.id||null};
-    }
-    chat.sources = [...new Set([...chat.sources.map(String), ...b.sources])];
-    chat.resourceIds=b.resourceIds; chat.sourcePolicy=policy;
-    const turn = [
-      { role: 'user', text: b.question, at: new Date() },
-      {
-        role: 'assistant',
-        text: response.explanation,
-        response,
-        mode: b.mode || req.user.preferences.mode,
-        at: new Date(),
-      },
-    ];
-    if (chat.isNew) {
-      chat.messages.push(...turn);
-      await chat.save();
-    } else {
-      const updated = await Chat.findOneAndUpdate(
-        { _id: chat.id, user: owner(req), __v: chat.__v },
-        { $push: { messages: { $each: turn } }, $addToSet: { sources: { $each: b.sources } }, $set:{resourceIds:b.resourceIds,sourcePolicy:policy}, $inc: { __v: 1 } },
-        { new: true }
-      );
-      if (!updated) fail(409, 'Conversation changed during generation. Reopen and retry.');
-      chat = updated;
-    }
-
-    const result = { chatId: chat.id, response: publicTutorResponse(response) };
-    if (stream) {
-      emit('result', result);
-      res.end();
-    } else {
-      res.json(result);
-    }
-  } catch (e) {
-    if (!stream) throw e;
-    if (!res.destroyed && !res.writableEnded) {
-      emit('error', { error: abortController.signal.aborted ? 'Generation stopped.' : e instanceof ServiceError ? e.message : 'Could not complete the AI request.' });
-      res.end();
-    }
-  } finally { if(heartbeat)clearInterval(heartbeat); }
-});
+installChatRoute(api, { aiLimit, parse, z, oid, str, Document, Resource, Chat, owner, owned, context, tutor, contextualQuery, partialField, publicTutorResponse });
 
 // Embedded active recall check inside AI Tutor
 api.post('/tutor/practice', async (req,res)=>{
@@ -1275,12 +1158,8 @@ async function refreshPlan(req) {
   if (!plan) return;
   const k = await knowledge(req);
   const cfg = plan.settings;
-  const tasks = makePlan(
-    k.topics.filter((t) => !cfg.subject || t.subject === cfg.subject),
-    cfg,
-    Date.now(),
-    plan.tasks.filter((t) => t.done).map((t) => t.toObject())
-  );
+  const decks=await Resource.find({user:owner(req),kind:"flashcards"}).select("documentId items reviews").lean();
+  const tasks = planWithCards(makePlan,k.topics.filter(t=>!cfg.subject||t.subject===cfg.subject),cfg,Date.now(),plan.tasks.filter(t=>t.done).map(t=>t.toObject()),decks);
   await Plan.updateOne({ _id: plan.id, user: owner(req) }, { $set: { tasks } });
 }
 
@@ -1349,12 +1228,8 @@ api.post('/plan', async (req, res) => {
   );
   const k = await knowledge(req);
   const old = await Plan.findOne({ user: owner(req) });
-  const tasks = makePlan(
-    k.topics.filter((t) => !b.subject || t.subject === b.subject),
-    b,
-    Date.now(),
-    old?.tasks.filter((t) => t.done).map((t) => t.toObject()) || []
-  );
+  const decks=await Resource.find({user:owner(req),kind:"flashcards"}).select("documentId items reviews").lean();
+  const tasks = planWithCards(makePlan,k.topics.filter(t=>!b.subject||t.subject===b.subject),b,Date.now(),old?.tasks.filter(t=>t.done).map(t=>t.toObject())||[],decks);
   res.json(
     await Plan.findOneAndUpdate(
       { user: owner(req) },
@@ -1438,7 +1313,7 @@ api.get('/export', async (req, res) => {
   res.json({
     profile: publicUser(req.user),
     documents: await Document.find(filter).select('-hash -fileId'),
-    chats: await Chat.find(filter),
+    chats: (await Chat.find(filter)).map(publicChat),
     savedExplanations: await SavedExplanation.find(filter),
     resources: await Resource.find(filter),
     exams: (await Exam.find(filter)).map((e) => ({
@@ -1465,7 +1340,7 @@ api.delete('/account', authLimit, async (req, res) => {
     await avatarBucket().delete(req.user.avatarFileId).catch(() => {});
   }
   for (const d of docs) await removeDoc(d);
-  for (const M of [Chunk, Chat, SavedExplanation, Resource, Exam, Quiz, Attempt, Plan, Session, Token]) {
+  for (const M of [Chunk, Chat, SavedExplanation, Resource, StudyJob, Exam, Quiz, Attempt, Plan, Session, Token]) {
     await M.deleteMany({ user: owner(req) });
   }
   await User.deleteOne({ _id: owner(req) });
@@ -1522,7 +1397,7 @@ async function reconcileLegacyIndexes() {
 await mongoose.connect(process.env.MONGODB_URI, { serverSelectionTimeoutMS: 10000 });
 await reconcileLegacyIndexes();
 await Promise.all(
-  [User, Session, Token, Document, Chunk, Chat, SavedExplanation, Resource, Exam, Quiz, Attempt, Plan].map((m) =>
+  [User, Session, Token, Document, Chunk, Chat, SavedExplanation, Resource, StudyJob, Exam, Quiz, Attempt, Plan].map((m) =>
     m.init()
   )
 );

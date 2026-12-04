@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link,useSearchParams } from 'react-router-dom';
 import { FileText, Upload } from 'lucide-react';
 import { api, del, patch, post } from '../api';
 import {
@@ -17,9 +17,13 @@ import {
 import { SavedResources, StudyTools } from '../components/AcademicTools.jsx';
 
 export function LibraryPage() {
-  const [libraryTab, setLibraryTab] = useState('pdf');
+  const [params]=useSearchParams();
+  const [libraryTab, setLibraryTab] = useState(params.get('resource')?'saved':'pdf');
   const [toolDoc, setToolDoc] = useState(null);
   const [saved, setSaved] = useState(null);
+  const deepId=params.get('resource');
+  const [deepError,setDeepError]=useState('');
+  useEffect(()=>{if(!deepId)return;let active=true;setDeepError('');setLibraryTab('saved');api('/resources/'+encodeURIComponent(deepId)).then(r=>{if(active)setSaved(r)}).catch(e=>{if(active)setDeepError(e.message||'Could not open saved resource')});return()=>{active=false}},[deepId]);
   const r = useLoad('/documents');
   const a = useAction();
   const [search, setSearch] = useState('');
@@ -94,6 +98,7 @@ export function LibraryPage() {
         </button>
       </div>
 
+      {deepError&&<p role="alert" className="message error">{deepError}</p>}
       {libraryTab === 'saved' ? (
         <SavedResources initial={saved} onClear={() => setSaved(null)} />
       ) : (
@@ -194,6 +199,7 @@ export function LibraryPage() {
                     {d.materialKind === 'syllabus' && <span className="tag mid">Syllabus outline</span>}
                   </div>
                   {d.error && <p className="error">{d.error}</p>}
+                  {d.analysisState==='pending'&&<p className="message">{d.analysisWarning||'PDF text indexed. Topic analysis pending.'}</p>}
                   <div className="row tags">
                     {d.topics.slice(0, 3).map((t) => (
                       <span className="tag" key={t._id}>
@@ -210,7 +216,8 @@ export function LibraryPage() {
                         <Link className="btn red" to={`/tutor?doc=${d._id}`}>
                           Ask AI
                         </Link>
-                        <Btn onClick={() => setToolDoc(d)}>Study tools</Btn>
+                        <Btn disabled={!d.topics.length} onClick={() => setToolDoc(d)}>Study tools</Btn>
+                        {d.analysisState==='pending'&&<Btn disabled={a.busy} onClick={()=>a.run(async()=>{const updated=await post(`/documents/${d._id}/retry-analysis`,{});await r.refresh();if(updated.analysisState==='pending')throw Error(updated.analysisWarning||'Topic analysis still unavailable.');},'Topic analysis completed.')}>Retry topic analysis</Btn>}
                       </>
                     )}
                     {d.status !== 'ready' && (
