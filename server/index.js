@@ -98,7 +98,8 @@ app.use('/api', (req, res, next) => {
   res.set('Cache-Control', 'no-store');
   const hdrOrigin = req.headers.origin;
   if (!['GET', 'HEAD', 'OPTIONS'].includes(req.method) && hdrOrigin) {
-    if (hdrOrigin !== origin && !isSameHostOrigin(req, hdrOrigin)) {
+    const isLocalDevOrigin = process.env.NODE_ENV !== 'production' && /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(hdrOrigin);
+    if (hdrOrigin !== origin && !isSameHostOrigin(req, hdrOrigin) && !isLocalDevOrigin) {
       return res.status(403).json({ error: 'Origin not allowed' });
     }
   }
@@ -946,7 +947,9 @@ async function questionFor(req, q) {
 }
 
 const publicQuiz = (q) => {
-  const pending = q.status === 'active' && q.questions.length > q.attempts.length ? q.questions.at(-1) : null;
+  const questions = Array.isArray(q?.questions) ? q.questions : [];
+  const attempts = Array.isArray(q?.attempts) ? q.attempts : [];
+  const pending = q?.status === 'active' && questions.length > attempts.length ? questions.at(-1) : null;
   return {
     id: q.id,
     documentId: q.documentId,
