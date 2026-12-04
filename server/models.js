@@ -23,6 +23,8 @@ export const User = mongoose.model(
         mode: { type: String, default: 'guided' },
         minutes: { type: Number, default: 45 },
         difficulty: { type: String, default: 'adaptive' },
+        explanationDepth: { type: String, default: 'Detailed' },
+        answerFormat: { type: String, default: 'Complete Module Notes' },
         darkReader: { type: Boolean, default: false },
         reminders: { type: Boolean, default: false },
         weekly: { type: Boolean, default: false },

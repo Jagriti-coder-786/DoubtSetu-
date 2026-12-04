@@ -15,6 +15,11 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { z } from 'zod';
 import {
+  analyzeQuestionPapers,
+  prioritizeImportantQuestions,
+  evaluateMockExam,
+} from './exam-intelligence.js';
+import {
   User,
   Session,
   Token,
@@ -1349,6 +1354,34 @@ api.delete('/account', authLimit, async (req, res) => {
   await User.deleteOne({ _id: owner(req) });
   clear(res);
   res.json({ ok: true });
+});
+
+api.post('/exam-intelligence/papers/analyze', (req, res) => {
+  const b = parse(z.object({ papers: z.array(z.any()).max(20).default([]) }), req.body);
+  res.json(analyzeQuestionPapers(b.papers));
+});
+
+api.post('/exam-intelligence/important-questions', (req, res) => {
+  const b = parse(
+    z.object({
+      questions: z.array(z.any()).max(50).default([]),
+      historicalAnalysis: z.any().optional().nullable(),
+    }),
+    req.body
+  );
+  res.json({ questions: prioritizeImportantQuestions(b.questions, b.historicalAnalysis || null) });
+});
+
+api.post('/exam-intelligence/mock/evaluate', (req, res) => {
+  const b = parse(
+    z.object({
+      questions: z.array(z.any()).max(100).default([]),
+      responses: z.array(z.any()).max(100).default([]),
+      negativeMarking: z.number().min(0).max(2).optional().default(0),
+    }),
+    req.body
+  );
+  res.json(evaluateMockExam(b));
 });
 
 app.use('/api', (_req, res) => res.status(404).json({ error: 'Endpoint not found' }));
